@@ -11,25 +11,18 @@ import {
   type NotificationRow,
 } from '@/features/notifications/actions';
 import { NotificationItem } from '@/features/notifications/components/notification-item';
+import { startPolling } from '@/lib/polling';
 import { Button } from './ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 
-type SSERow = NotificationRow & { createdAt: string };
+type PollResponse = { cursor: string; data: (NotificationRow & { createdAt: string })[] };
+
+const POLL_MS = 30_000;
 
 function mergeIncoming(incoming: NotificationRow[], prev: NotificationRow[]): NotificationRow[] {
   const existingIds = new Set(prev.map((n) => n.id));
   const novel = incoming.filter((n) => !existingIds.has(n.id));
   return [...novel, ...prev];
-}
-
-function parseSSEData(raw: string): NotificationRow[] | null {
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed.type !== 'notifications' || !parsed.data.length) return null;
-    return parsed.data.map((n: SSERow) => ({ ...n, createdAt: new Date(n.createdAt) }));
-  } catch {
-    return null;
-  }
 }
 
 export function NotificationsPopover() {
@@ -39,16 +32,21 @@ export function NotificationsPopover() {
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    const source = new EventSource('/api/notifications/stream');
-
-    source.onmessage = (event) => {
-      const incoming = parseSSEData(event.data as string);
-      if (incoming) {
-        setNotifications((prev) => mergeIncoming(incoming, prev));
-      }
-    };
-
-    return () => source.close();
+    let cursor: string | null = null;
+    return startPolling({
+      intervalMs: POLL_MS,
+      poll: async (signal) => {
+        const url = cursor ? `/api/notifications/poll?after=${encodeURIComponent(cursor)}` : '/api/notifications/poll';
+        const res = await fetch(url, { signal, cache: 'no-store' });
+        if (!res.ok) return false;
+        const body = (await res.json()) as PollResponse;
+        cursor = body.cursor;
+        if (body.data.length > 0) {
+          const incoming = body.data.map((n) => ({ ...n, createdAt: new Date(n.createdAt) }));
+          setNotifications((prev) => mergeIncoming(incoming, prev));
+        }
+      },
+    });
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;

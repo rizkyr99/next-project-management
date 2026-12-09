@@ -103,7 +103,7 @@ test('a client guest sees only shared projects, comments there, and nothing else
   await guest.page.goto(`/workspaces/${slug}/projects/${projectB}`);
   await expect(guest.page.getByText(/could not be found/i)).toBeVisible();
   await expect(guest.page).not.toHaveTitle(/Globex/);
-  expect((await guest.page.request.get(`/api/tasks/stream?projectId=${projectB}`)).status()).toBe(404);
+  expect((await guest.page.request.get(`/api/tasks/poll?projectId=${projectB}`)).status()).toBe(404);
   const upload = await guest.page.request.post('/api/uploads', {
     multipart: { taskId: taskB, file: { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('x') } },
   });

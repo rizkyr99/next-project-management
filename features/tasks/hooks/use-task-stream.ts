@@ -2,28 +2,27 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { startPolling } from '@/lib/polling';
 
-const MAX_BACKOFF_MS = 60_000;
+const POLL_MS = 5_000;
 
 /**
  * Keeps an open project view in sync with changes made by others.
  *
- * - The server sends `tasks_changed` whenever the project's snapshot moves
- *   on, and every event's id is that snapshot.
- * - The stream recycles every few minutes; EventSource reconnects by itself
- *   and sends the last id, so changes made in between aren't lost.
- * - While the tab is hidden the stream is closed, so idle tabs don't poll the
- *   database. On return it reopens from the last snapshot and catches up.
- * - If the server refuses the stream (a deploy, an expired session),
- *   reconnecting backs off up to a minute.
+ * - Every few seconds it asks /api/tasks/poll for the project's snapshot, and
+ *   refreshes the page when the snapshot moves on.
+ * - While the tab is hidden it stops polling, so idle tabs cost nothing. On
+ *   return it polls straight away and catches up.
+ * - If a poll fails (a deploy, an expired session), it backs off up to a
+ *   minute.
  * - A change the page already shows isn't refreshed again. Your own saves
- *   revalidate the page straight away, so the stream hearing about them
- *   moments later would only add a redundant refresh, and Next queues your
- *   next action behind any refresh in flight.
+ *   revalidate the page straight away, so hearing about them moments later
+ *   would only add a redundant refresh, and Next queues your next action
+ *   behind any refresh in flight.
  */
 export function useTaskStream(projectId: string, initialSnapshot?: string) {
   const router = useRouter();
-  // The snapshot this page's data matches; starts at the server render's.
+  // The last snapshot seen; starts at the server render's.
   const snapshotRef = useRef(initialSnapshot);
   // The snapshot of the data currently rendered (from the latest render).
   const renderedRef = useRef(initialSnapshot);
@@ -35,58 +34,19 @@ export function useTaskStream(projectId: string, initialSnapshot?: string) {
 
   useEffect(() => {
     if (!projectId) return;
-    let es: EventSource | null = null;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let backoff = 1_000;
-
-    const open = () => {
-      clearTimeout(retryTimer);
-      if (es || document.visibilityState === 'hidden') return;
-      const since = snapshotRef.current ? `&since=${encodeURIComponent(snapshotRef.current)}` : '';
-      const source = new EventSource(`/api/tasks/stream?projectId=${projectId}${since}`);
-      es = source;
-
-      source.onopen = () => {
-        backoff = 1_000;
-      };
-      source.onmessage = (event) => {
-        if (event.lastEventId) snapshotRef.current = event.lastEventId;
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === 'tasks_changed' && event.lastEventId !== renderedRef.current) router.refresh();
-        } catch {
-          // ignore malformed messages
+    return startPolling({
+      intervalMs: POLL_MS,
+      poll: async (signal) => {
+        const res = await fetch(`/api/tasks/poll?projectId=${projectId}`, { signal, cache: 'no-store' });
+        if (!res.ok) return false;
+        const { snapshot } = (await res.json()) as { snapshot: string };
+        const previous = snapshotRef.current;
+        snapshotRef.current = snapshot;
+        // No previous snapshot: this is the baseline.
+        if (previous !== undefined && snapshot !== previous && snapshot !== renderedRef.current) {
+          router.refresh();
         }
-      };
-      source.onerror = () => {
-        // CONNECTING means the browser is already retrying on its own.
-        if (source.readyState !== EventSource.CLOSED) return;
-        close();
-        retryTimer = setTimeout(open, backoff);
-        backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
-      };
-    };
-
-    const close = () => {
-      es?.close();
-      es = null;
-    };
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        clearTimeout(retryTimer);
-        close();
-      } else {
-        open();
-      }
-    };
-
-    open();
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      clearTimeout(retryTimer);
-      close();
-    };
+      },
+    });
   }, [projectId, router]);
 }
