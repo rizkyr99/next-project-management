@@ -50,10 +50,10 @@ Project management for small teams, built on the Next.js 16 App Router: workspac
 flowchart LR
   Browser -->|"pages, Server Actions"| Proxy["proxy.ts: auth gate, rate limits, CSP nonce"]
   Proxy --> App["App Router: server components and actions"]
-  Browser -->|SSE| Streams["/api/tasks/stream, /api/notifications/stream, /api/call/stream"]
+  Browser -->|polling| Polls["/api/tasks/poll, /api/notifications/poll, /api/call/poll"]
   Browser <-->|"WebRTC media"| Peer["Other call participants"]
   App --> Authz["lib/authz.ts: membership checks"]
-  Streams --> Authz
+  Polls --> Authz
   Authz --> DB[("Neon Postgres")]
   App --> Stripe
   Stripe -->|webhooks| Webhook["/api/stripe/webhook"]
@@ -71,7 +71,7 @@ app/                     Pages and route handlers
   (auth)/                Log in, register, password reset, email verification
   (dashboard)/           The app: workspaces, projects, settings, notifications
   (invite)/              Invite links and pending invites
-  api/                   Streams, calls, Stripe webhook, cron, health
+  api/                   Live-update polls, calls, Stripe webhook, cron, health
 features/<name>/         One module per feature: actions.ts, schema.ts, components/, hooks/
 lib/                     Shared server code: authz, auth, env, csp, sse, email, jobs, rate limits
 db/schema.ts             Drizzle schema
@@ -86,7 +86,7 @@ proxy.ts                 Runs before every page: session gate, rate limits, CSP
 - **Server Actions for writes.** Every mutation is a typed server function that checks access and validates input with Zod before touching the database. Plan limits are enforced there too, not only in the UI.
 - **Feature modules.** Each feature keeps its actions, schemas, components and hooks together.
 - **Atomic writes without interactive transactions.** The neon-http driver has none, so rows that must change together go through `db.batch()`, which runs as one transaction. Races are handled with row locks and guarded statements inside the batch.
-- **Live updates by polling, not pub/sub.** Each stream checks a content snapshot of the project every few seconds and asks the page to refresh when it changes. Streams close themselves before Vercel's 300-second function limit, and the browser reconnects without missing changes (`lib/sse.ts`).
+- **Live updates by short polling, not pub/sub or streams.** An open project page fetches a content snapshot of the project every 5 seconds and refreshes when it changes. Each poll returns at once, and polling stops while the tab is hidden (`lib/polling.ts`). Long-lived SSE streams were dropped: Vercel bills a function's memory for as long as it stays open, so streams from idle tabs used up the Hobby plan's Fluid Provisioned Memory.
 
 ---
 
@@ -100,7 +100,7 @@ Tide is multi-tenant: every project, task, comment and activity entry belongs to
 |---|---|---|
 | `requireSession()` | the signed-in user | `/api/call/leave` |
 | `requireWorkspaceMember(workspaceId, { roles? })` | workspace + caller's role | activity feed |
-| `requireProjectAccess(projectId, { roles? })` | project → workspace → membership | task creation, bulk actions, reorder, call and board streams |
+| `requireProjectAccess(projectId, { roles? })` | project → workspace → membership | task creation, bulk actions, reorder, call and board polls |
 | `requireTaskAccess(taskId, { roles? })` | task → project → workspace → membership | single-task updates, comments, task activity |
 | `requireCommentAccess(commentId)` | comment → task → project → membership | comment edit and delete |
 
