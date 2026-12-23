@@ -51,6 +51,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { InternalBadge } from '@/features/tasks/components/internal-badge';
+import { TaskIdentifier } from '@/features/tasks/components/task-identifier';
 import { groupTasks } from '@/features/tasks/grouping';
 import { GroupBySelect, GroupToggle, useTaskGroups } from '@/features/tasks/components/task-groups';
 import { toast } from 'sonner';
@@ -73,6 +74,7 @@ interface TableViewProps {
       name: string;
       tasks: {
         id: string;
+        identifier?: string | null;
         title: string;
         priority: Priority;
         dueDate: Date | null;
@@ -266,8 +268,9 @@ export function TableView({ project, currentUserId = '' }: Readonly<TableViewPro
                     <button
                       type='button'
                       onClick={() => openTask(task.id)}
-                      className='truncate block max-w-full text-left hover:underline'>
-                      {task.title}
+                      className='flex items-center gap-2 max-w-full text-left hover:underline'>
+                      <TaskIdentifier code={task.identifier} />
+                      <span className='truncate'>{task.title}</span>
                     </button>
                     <span className='flex flex-wrap items-center gap-1.5'>
                       {task.internal && <InternalBadge />}

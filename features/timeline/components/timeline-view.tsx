@@ -6,6 +6,7 @@ import { addDays, taskSpan, weekOf } from '@/features/calendar/layout';
 import { ChecklistBadge } from '@/features/checklists/components/checklist-badge';
 import { statusDotClass, type StatusColor } from '@/features/projects/status-colors';
 import { PersonAvatar, type TaskData } from '@/features/tasks/components/task-meta';
+import { TaskIdentifier } from '@/features/tasks/components/task-identifier';
 import { GroupBySelect, GroupToggle, useTaskGroups } from '@/features/tasks/components/task-groups';
 import { dayKey, formatDay, formatDue, isOverdue, parseDay } from '@/features/tasks/due';
 import { matchesFilters } from '@/features/tasks/filters';
@@ -280,6 +281,7 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
                 onClick={() => openTask(t.id)}
                 className='inline-flex max-w-xs items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs hover:bg-muted'>
                 <span className={cn('size-2 shrink-0 rounded-full', statusDotClass(t.statusColor))} aria-hidden />
+                <TaskIdentifier code={t.identifier} />
                 <span className='truncate font-medium'>{t.title}</span>
               </button>
             ))}
@@ -317,11 +319,12 @@ function TimelineRow({
         <span className='min-w-0 flex-1'>
           <span
             className={cn(
-              'block truncate text-xs font-medium',
+              'flex items-center gap-1.5 text-xs font-medium',
               task.done && 'text-muted-foreground line-through',
               late && 'text-destructive',
             )}>
-            {task.title}
+            <TaskIdentifier code={task.identifier} className='text-[10px]' />
+            <span className='truncate'>{task.title}</span>
           </span>
           <span className='block truncate text-[11px] text-muted-foreground'>
             {dateText}

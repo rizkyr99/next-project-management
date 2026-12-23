@@ -20,6 +20,10 @@ export interface Person {
 /** The task shape the board, the card and the detail sheet share. */
 export interface TaskData {
   id: string;
+  /** Sequential per-project number (1, 2, 3…). */
+  number?: number;
+  /** Human-readable task code (e.g. "NP-1"), formatted from project.key + number. */
+  identifier?: string | null;
   title: string;
   description?: string | null;
   priority: Priority;

@@ -56,6 +56,7 @@ export async function requireProjectAccessForUser(
   const [row] = await db
     .select({
       projectId: project.id,
+      projectKey: project.key,
       projectName: project.name,
       projectDescription: project.description,
       projectStatus: project.status,
@@ -81,6 +82,7 @@ export async function requireProjectAccessForUser(
     role: row.role,
     project: {
       id: row.projectId,
+      key: row.projectKey,
       name: row.projectName,
       description: row.projectDescription,
       status: row.projectStatus,
@@ -100,6 +102,7 @@ export async function requireTaskAccessForUser(
   const [row] = await db
     .select({
       taskId: task.id,
+      taskNumber: task.number,
       taskTitle: task.title,
       taskDescription: task.description,
       taskPriority: task.priority,
@@ -110,6 +113,7 @@ export async function requireTaskAccessForUser(
       statusId: task.statusId,
       internal: task.internal,
       projectId: project.id,
+      projectKey: project.key,
       workspaceId: workspace.id,
       workspaceSlug: workspace.slug,
       role: member.role,
@@ -131,6 +135,7 @@ export async function requireTaskAccessForUser(
     role: row.role,
     task: {
       id: row.taskId,
+      number: row.taskNumber,
       title: row.taskTitle,
       description: row.taskDescription,
       priority: row.taskPriority,
@@ -141,7 +146,7 @@ export async function requireTaskAccessForUser(
       statusId: row.statusId,
       internal: row.internal,
     },
-    project: { id: row.projectId },
+    project: { id: row.projectId, key: row.projectKey },
     workspace: { id: row.workspaceId, slug: row.workspaceSlug },
   };
 }

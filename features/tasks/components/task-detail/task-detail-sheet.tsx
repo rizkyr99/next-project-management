@@ -28,6 +28,7 @@ import { CopyTaskLink } from './copy-task-link';
 import { useQueryClient } from '@tanstack/react-query';
 import { TaskActionsMenu } from './task-actions-menu';
 import { InternalBadge } from '../internal-badge';
+import { CopyTaskIdentifier } from '../task-identifier';
 import { FollowTaskButton, markFollowing } from './follow-task-button';
 import { LabelPicker } from '@/features/labels/components/label-picker';
 import { setTaskLabels } from '@/features/labels/actions';
@@ -283,6 +284,7 @@ function TaskDetailBody({
     <>
       <SheetHeader className='pr-12 pb-2 flex-row items-start gap-1 space-y-0'>
         <div className='min-w-0 flex-1'>
+        <CopyTaskIdentifier code={task.identifier} />
         {editingTitle ? (
           <input
             autoFocus

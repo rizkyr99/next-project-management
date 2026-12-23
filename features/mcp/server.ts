@@ -21,10 +21,12 @@ import {
 import { MAX_CHECKLIST_ITEMS } from '@/features/checklists/schema';
 import { PRIORITIES } from '@/features/tasks/priority';
 import { MAX_DESCRIPTION_LENGTH } from '@/features/tasks/schema';
+import { formatTaskId, parseTaskIdentifier } from '@/features/tasks/identifier';
 import { insertActivity } from '@/lib/activity';
 import { AuthzError, assertStatusInProject, assertWorkspaceMembers } from '@/lib/authz';
 import { followQuietly } from '@/lib/followers';
 import { RateLimitError, enforceRateLimit } from '@/lib/rate-limit';
+import { allocateTaskNumbers } from '@/lib/task-number';
 import type { McpActor } from './auth';
 import {
   requireChecklistItemAccessForUser,
@@ -179,6 +181,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             ? await db
                 .select({
                   id: project.id,
+                  key: project.key,
                   name: project.name,
                   description: project.description,
                   status: project.status,
@@ -197,6 +200,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             : await db
                 .select({
                   id: project.id,
+                  key: project.key,
                   name: project.name,
                   description: project.description,
                   status: project.status,
@@ -294,14 +298,19 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         if (statusId) conditions.push(eq(task.statusId, statusId));
         if (priority) conditions.push(eq(task.priority, priority));
         if (query) {
+          const parsedId = parseTaskIdentifier(query);
           const pattern = `%${query}%`;
-          const searchCondition = or(ilike(task.title, pattern), ilike(task.description, pattern));
+          const searchCondition =
+            parsedId && parsedId.key === ctx.project.key
+              ? or(eq(task.number, parsedId.number), ilike(task.title, pattern), ilike(task.description, pattern))
+              : or(ilike(task.title, pattern), ilike(task.description, pattern));
           if (searchCondition) conditions.push(searchCondition);
         }
 
         let taskRows = await db
           .select({
             id: task.id,
+            number: task.number,
             title: task.title,
             priority: task.priority,
             statusId: task.statusId,
@@ -368,6 +377,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
 
         const enriched = taskRows.map((t) => ({
           ...t,
+          identifier: formatTaskId(ctx.project.key, t.number),
           assigneeIds: assigneesByTask.get(t.id) ?? [],
           labelIds: labelsByTask.get(t.id) ?? [],
           checklistProgress: checklistByTask.get(t.id) ?? null,
@@ -441,6 +451,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         return ok({
           task: {
             ...ctx.task,
+            identifier: formatTaskId(ctx.project.key, ctx.task.number),
             projectId: ctx.project.id,
             statusName: statusRow[0]?.name ?? null,
           },
@@ -507,10 +518,12 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         }
 
         const order = await nextOrderInColumn(ctx.project.id, resolvedStatusId);
+        const number = await allocateTaskNumbers(ctx.project.id, 1);
 
         const [created] = await db
           .insert(task)
           .values({
+            number,
             title: args.title,
             description: args.description || null,
             priority: args.priority,
@@ -550,7 +563,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         });
         await followQuietly(created.id, [actor.userId, ...uniqueAssignees]);
 
-        return ok({ task: created });
+        return ok({ task: { ...created, identifier: formatTaskId(ctx.project.key, created.number) } });
       }),
   );
 
@@ -643,11 +656,14 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           });
         }
 
+        const firstNumber = await allocateTaskNumbers(ctx.project.id, prepared.length);
+
         const created = await db
           .insert(task)
           .values(
-            prepared.map((p) => ({
+            prepared.map((p, i) => ({
               id: p.id,
+              number: firstNumber + i,
               title: p.title,
               description: p.description,
               priority: p.priority,
@@ -660,7 +676,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
               statusId: p.statusId,
             })),
           )
-          .returning({ id: task.id, title: task.title, statusId: task.statusId });
+          .returning({ id: task.id, number: task.number, title: task.title, statusId: task.statusId });
 
         const assigneeRows = prepared.flatMap((p) =>
           p.assigneeIds.map((uid) => ({ taskId: p.id, userId: uid })),
@@ -687,7 +703,10 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           });
         }
 
-        return ok({ count: created.length, tasks: created });
+        return ok({
+          count: created.length,
+          tasks: created.map((t) => ({ ...t, identifier: formatTaskId(ctx.project.key, t.number) })),
+        });
       }),
   );
 
@@ -840,7 +859,11 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           });
         }
 
-        return ok({ task: updatedRow });
+        return ok({
+          task: updatedRow
+            ? { ...updatedRow, identifier: formatTaskId(ctx.project.key, updatedRow.number) }
+            : null,
+        });
       }),
   );
 

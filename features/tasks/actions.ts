@@ -13,6 +13,7 @@ import { comment, commentReaction, member, notification, task, taskAssignee, use
 import { REACTIONS, type Reaction, type ReactionSummary } from './reaction-kinds';
 import { insertActivity } from '@/lib/activity';
 import { lockTask } from '@/lib/task-lock';
+import { allocateTaskNumbers } from '@/lib/task-number';
 import { mentionedNames } from './mentions';
 import { taskHref } from './task-link';
 import { projectAudience } from '@/lib/project-audience';
@@ -84,10 +85,12 @@ export async function createTask(values: z.input<typeof createTaskSchema>): Prom
     const ctx = await requireProjectAccess(input.projectId);
     await enforceRateLimit('taskCreate', ctx.session.user.id);
     await assertStatusInProject(input.statusId, ctx.project.id);
+    const number = await allocateTaskNumbers(ctx.project.id, 1);
 
     const [newTask] = await db
       .insert(task)
       .values({
+        number,
         title: input.title,
         description: input.description ?? null,
         dueDate: input.dueDate,

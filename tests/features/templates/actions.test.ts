@@ -13,6 +13,7 @@ vi.mock('@/lib/subscription', () => ({ planGateProblem: vi.fn(async () => null) 
 vi.mock('@/db/drizzle', () => ({ db }));
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: vi.fn() } } }));
 vi.mock('@/lib/activity', () => ({ insertActivity: vi.fn() }));
+vi.mock('@/lib/task-number', () => ({ resolveUniqueProjectKey: vi.fn(async () => 'SIT') }));
 vi.mock('@/lib/rate-limit', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/rate-limit')>();
   return { ...actual, enforceRateLimit: vi.fn() };

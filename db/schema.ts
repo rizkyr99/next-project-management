@@ -310,6 +310,10 @@ export const project = pgTable(
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
     name: text('name').notNull(),
+    /** Short uppercase prefix for task identifiers (e.g. "NP" -> NP-1), unique per workspace. */
+    key: varchar('key', { length: 10 }).notNull(),
+    /** Next sequential task number to allocate on this project (atomic counter). */
+    nextTaskNumber: integer('next_task_number').default(1).notNull(),
     description: text('description'),
     workspaceId: text('workspace_id')
       .notNull()
@@ -334,6 +338,7 @@ export const project = pgTable(
   },
   (table) => [
     index('project_workspaceId_idx').on(table.workspaceId),
+    uniqueIndex('project_workspace_key_unique').on(table.workspaceId, table.key),
     uniqueIndex('project_share_token_unique').on(table.shareToken),
   ],
 );
@@ -380,6 +385,8 @@ export const task = pgTable(
     id: text('id')
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
+    /** Sequential per-project task number (1, 2, 3…), displayed as `${project.key}-${number}`. */
+    number: integer('number').notNull(),
     title: varchar('title', { length: 255 }).notNull(),
     description: text('description'),
     priority: priorityEnum('priority').default('medium').notNull(),
@@ -412,6 +419,7 @@ export const task = pgTable(
   },
   (table) => [
     index('task_projectId_idx').on(table.projectId),
+    uniqueIndex('task_project_number_unique').on(table.projectId, table.number),
     index('task_statusId_idx').on(table.statusId),
     // The daily due-soon job scans by due date.
     index('task_dueDate_idx').on(table.dueDate),

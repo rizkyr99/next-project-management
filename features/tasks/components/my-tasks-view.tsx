@@ -28,10 +28,12 @@ import { projectHref, taskHref } from '../task-link';
 import { groupByDue, groupByProject } from '../due-groups';
 import { setUrlParams } from '../use-task-filters';
 import { formatDue, isOverdue } from '../due';
+import { TaskIdentifier } from './task-identifier';
 
 
 interface MyTask {
   id: string;
+  identifier?: string | null;
   title: string;
   priority: Priority;
   dueDate: Date | null;
@@ -192,8 +194,9 @@ export function MyTasksView({ tasks, workspaceSlug }: Readonly<MyTasksViewProps>
                           <TableCell className='font-medium max-w-xs'>
                             <Link
                               href={taskHref(workspaceSlug, t.projectId, t.id)}
-                              className='hover:underline truncate block'>
-                              {t.title}
+                              className='flex items-center gap-2 hover:underline'>
+                              <TaskIdentifier code={t.identifier} />
+                              <span className='truncate'>{t.title}</span>
                             </Link>
                           </TableCell>
 

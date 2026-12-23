@@ -18,6 +18,7 @@ import {
 } from '@/db/schema';
 import { insertActivity } from '@/lib/activity';
 import { lockTask } from '@/lib/task-lock';
+import { allocateTaskNumbers } from '@/lib/task-number';
 import { followQuietly } from '@/lib/followers';
 import { projectPath, requireTaskAccess, toActionError, type ActionResult } from '@/lib/authz';
 import { enforceRateLimit } from '@/lib/rate-limit';
@@ -63,9 +64,11 @@ export async function duplicateTask(input: { taskId: string }): Promise<ActionRe
 
     const id = crypto.randomUUID();
     const title = `${source.title} (copy)`.slice(0, 255);
+    const number = await allocateTaskNumbers(ctx.project.id, 1);
     await db.batch([
       db.insert(task).values({
         id,
+        number,
         title,
         description: source.description,
         priority: source.priority,
@@ -169,10 +172,11 @@ export async function moveTask(input: {
       eq(task.statusId, column.id),
     );
     const isMoved = exists(db.select({ one: sql`1` }).from(task).where(movedHere));
+    const movedNumber = await allocateTaskNumbers(target.id, 1);
     const [updated] = await db.batch([
       db
         .update(task)
-        .set({ projectId: target.id, statusId: column.id, order: await nextOrder(column.id) })
+        .set({ projectId: target.id, statusId: column.id, order: await nextOrder(column.id), number: movedNumber })
         .where(and(eq(task.id, ctx.task.id), eq(task.projectId, ctx.project.id)))
         .returning({ id: task.id }),
       db.update(attachment).set({ projectId: target.id }).where(and(eq(attachment.taskId, ctx.task.id), isMoved)),

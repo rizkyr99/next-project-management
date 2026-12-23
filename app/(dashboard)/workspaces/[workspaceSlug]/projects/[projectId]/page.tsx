@@ -23,6 +23,7 @@ import { ProjectDetails } from '@/features/projects/components/project-details';
 import { RestoreProjectButton } from '@/features/projects/components/restore-project-button';
 import { Archive } from 'lucide-react';
 import { ProjectClientAudience, ProjectReadOnly } from '@/features/projects/read-only';
+import { formatTaskId } from '@/features/tasks/identifier';
 import { projectAudience } from '@/lib/project-audience';
 
 
@@ -193,7 +194,11 @@ export default async function ProjectIdPage({
 
   for (const status of data.statuses) {
     for (const t of status.tasks) {
-      Object.assign(t, { approval: approvalMap.get(t.id) ?? null, files: filesByTask.get(t.id) ?? [] });
+      Object.assign(t, {
+        identifier: formatTaskId(data.key, t.number),
+        approval: approvalMap.get(t.id) ?? null,
+        files: filesByTask.get(t.id) ?? [],
+      });
     }
   }
 

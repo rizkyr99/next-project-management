@@ -88,6 +88,8 @@ export function gettingStartedQueries(workspaceId: string, now = new Date()) {
     db.insert(project).values({
       id: projectId,
       name: GETTING_STARTED_NAME,
+      key: 'GS',
+      nextTaskNumber: tasks.length + 1,
       description: 'A quick tour: each task shows you one thing.',
       workspaceId,
     }),
@@ -97,9 +99,9 @@ export function gettingStartedQueries(workspaceId: string, now = new Date()) {
       { id: done, projectId, name: 'Done', order: 3, color: 'green' },
     ]),
     db.insert(task).values(
-      tasks.map((t) => {
+      tasks.map((t, index) => {
         order[t.statusId] = (order[t.statusId] ?? 0) + 1;
-        return { ...t, projectId, order: order[t.statusId] };
+        return { ...t, projectId, number: index + 1, order: order[t.statusId] };
       }),
     ),
   ] as const;

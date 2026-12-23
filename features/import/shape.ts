@@ -64,6 +64,7 @@ export interface ImportRows {
   statuses: { id: string; projectId: string; name: string; color: StatusColor | null; order: number; isDefault: boolean }[];
   tasks: {
     id: string;
+    number: number;
     projectId: string;
     statusId: string;
     title: string;
@@ -135,6 +136,7 @@ export function importToRows(
     const id = newId();
     rows.tasks.push({
       id,
+      number: rows.tasks.length + 1,
       projectId: opts.projectId,
       statusId: statuses[t.column].id,
       title: t.title,
