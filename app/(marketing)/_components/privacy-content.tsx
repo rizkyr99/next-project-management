@@ -1,6 +1,7 @@
 'use client';
 
 import { useLocale } from '@/components/locale-provider';
+import { STUDIO_NAME, STUDIO_URL } from '@/lib/site';
 import { ContactLine, LegalPage } from './legal-page';
 
 export function PrivacyContent() {
@@ -10,9 +11,16 @@ export function PrivacyContent() {
     return (
       <LegalPage title='Kebijakan privasi'>
         <p>
-          Kebijakan ini menjelaskan data apa yang dikumpulkan Tide saat Anda menggunakannya, alasannya, pihak yang
-          membantu memprosesnya, dan pilihan yang Anda miliki. Jika ada bagian yang belum jelas, hubungi{' '}
-          <ContactLine />.
+          Kebijakan ini menjelaskan data apa yang dikumpulkan Tide (dibuat dan dioperasikan oleh{' '}
+          <a
+            href={STUDIO_URL}
+            target='_blank'
+            rel='noopener noreferrer'
+            className='underline underline-offset-4'>
+            {STUDIO_NAME}
+          </a>
+          ) saat Anda menggunakannya, alasannya, pihak yang membantu memprosesnya, dan pilihan yang Anda miliki. Jika
+          ada bagian yang belum jelas, hubungi <ContactLine />.
         </p>
 
         <h2>Data yang kami kumpulkan</h2>
@@ -108,8 +116,16 @@ export function PrivacyContent() {
   return (
     <LegalPage title='Privacy policy'>
       <p>
-        This policy explains what information Tide collects when you use it, why, who helps us process
-        it, and the choices you have. If anything here is unclear, write to <ContactLine />.
+        This policy explains what information Tide (built and operated by{' '}
+        <a
+          href={STUDIO_URL}
+          target='_blank'
+          rel='noopener noreferrer'
+          className='underline underline-offset-4'>
+          {STUDIO_NAME}
+        </a>
+        ) collects when you use it, why, who helps us process it, and the choices you have. If anything here is
+        unclear, write to <ContactLine />.
       </p>
 
       <h2>What we collect</h2>

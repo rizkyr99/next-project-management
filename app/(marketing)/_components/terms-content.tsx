@@ -1,6 +1,7 @@
 'use client';
 
 import { useLocale } from '@/components/locale-provider';
+import { STUDIO_NAME, STUDIO_URL } from '@/lib/site';
 import Link from 'next/link';
 import { ContactLine, LegalPage } from './legal-page';
 
@@ -11,8 +12,15 @@ export function TermsContent() {
     return (
       <LegalPage title='Ketentuan layanan'>
         <p>
-          Ketentuan ini berlaku saat Anda menggunakan Tide. Dengan membuat akun, Anda menyetujuinya. Jika ada
-          pertanyaan, hubungi <ContactLine />.
+          Ketentuan ini berlaku saat Anda menggunakan Tide, layanan yang dibuat dan dioperasikan oleh{' '}
+          <a
+            href={STUDIO_URL}
+            target='_blank'
+            rel='noopener noreferrer'
+            className='underline underline-offset-4'>
+            {STUDIO_NAME}
+          </a>
+          . Dengan membuat akun, Anda menyetujuinya. Jika ada pertanyaan, hubungi <ContactLine />.
         </p>
 
         <h2>Akun Anda</h2>
@@ -92,8 +100,15 @@ export function TermsContent() {
   return (
     <LegalPage title='Terms of service'>
       <p>
-        These terms apply when you use Tide. By creating an account you agree to them. Questions go to{' '}
-        <ContactLine />.
+        These terms apply when you use Tide, a product built and operated by{' '}
+        <a
+          href={STUDIO_URL}
+          target='_blank'
+          rel='noopener noreferrer'
+          className='underline underline-offset-4'>
+          {STUDIO_NAME}
+        </a>
+        . By creating an account you agree to them. Questions go to <ContactLine />.
       </p>
 
       <h2>Your account</h2>

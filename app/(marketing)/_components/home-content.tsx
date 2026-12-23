@@ -3,6 +3,7 @@
 import { useLocale } from '@/components/locale-provider';
 import { Button } from '@/components/ui/button';
 import { MARKETING_COPY } from '@/lib/i18n/marketing';
+import { STUDIO_URL } from '@/lib/site';
 import clientApproval from '@/public/marketing/client-approval.webp';
 import clientBoard from '@/public/marketing/client-board.webp';
 import overview from '@/public/marketing/overview.webp';
@@ -148,6 +149,23 @@ export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
           <div className='mt-10'>
             <CostCalculator compact />
           </div>
+        </div>
+      </section>
+
+      {/* Studio story strip */}
+      <section className='border-t bg-mist py-16 sm:py-20'>
+        <div className='mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 sm:px-6 md:flex-row md:items-center'>
+          <div className='max-w-2xl space-y-2.5'>
+            <p className='text-xs font-semibold uppercase tracking-wider text-primary'>{t.studioEyebrow}</p>
+            <h2 className='font-display text-2xl font-bold tracking-[-0.025em] sm:text-3xl'>{t.studioTitle}</h2>
+            <p className='text-sm leading-relaxed text-mist-foreground'>{t.studioBody}</p>
+          </div>
+          <Button asChild variant='outline' className='shrink-0 bg-background'>
+            <a href={STUDIO_URL} target='_blank' rel='noopener noreferrer'>
+              {t.studioLinkLabel}
+              <ArrowRight className='size-4' />
+            </a>
+          </Button>
         </div>
       </section>
 

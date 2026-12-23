@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { STUDIO_NAME, STUDIO_URL } from '@/lib/site';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
@@ -185,11 +186,17 @@ export default async function SharedBoardPage({
         </main>
       )}
 
-      <footer className='border-t px-4 py-3 md:px-8 text-xs text-muted-foreground flex justify-between gap-4'>
+      <footer className='border-t px-4 py-3 md:px-8 text-xs text-muted-foreground flex flex-wrap justify-between gap-4'>
         <span>Read-only view. It updates when you reload.</span>
-        <Link href='/' className='hover:text-foreground'>
-          Made with Tide
-        </Link>
+        <span>
+          <Link href='/' className='hover:text-foreground'>
+            Made with Tide
+          </Link>
+          {' · '}
+          <a href={STUDIO_URL} target='_blank' rel='noopener noreferrer' className='hover:text-foreground'>
+            Built by {STUDIO_NAME}
+          </a>
+        </span>
       </footer>
     </div>
   );

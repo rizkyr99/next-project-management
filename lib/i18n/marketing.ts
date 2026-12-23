@@ -19,6 +19,8 @@ export interface MarketingCopy {
   };
   footer: {
     tagline: string;
+    builtBy: string;
+    rights: string;
     productHeading: string;
     resourcesHeading: string;
     mcpLabel: string;
@@ -84,6 +86,10 @@ export interface MarketingCopy {
     pricingHeading: string;
     pricingSubtitle: string;
     compareLink: string;
+    studioEyebrow: string;
+    studioTitle: string;
+    studioBody: string;
+    studioLinkLabel: string;
     faqHeading: string;
     faq: { q: string; a: string }[];
     bottomTitle: string;
@@ -197,6 +203,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
     },
     footer: {
       tagline: 'Project management for studios and agencies',
+      builtBy: 'Built by',
+      rights: 'All rights reserved.',
       productHeading: 'Product',
       resourcesHeading: 'Resources',
       mcpLabel: 'MCP & AI',
@@ -326,6 +334,11 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       pricingHeading: 'Pricing',
       pricingSubtitle: `Start with ${TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a flat monthly plan from $${PRO.priceMonthly}/month with no per-seat fees.`,
       compareLink: 'Compare with per-seat tools',
+      studioEyebrow: 'Built by Rakit Works',
+      studioTitle: 'Made by a studio, for studios that ship.',
+      studioBody:
+        'Tide is built and used every day by Rakit Works to run our own products and client deliveries. We built it because we wanted a fast, calm tracker with client portals and AI MCP support, without paying per-seat taxes.',
+      studioLinkLabel: 'Visit rakit.works',
       faqHeading: 'Questions',
       faq: [
         {
@@ -612,7 +625,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
     changelogPage: {
       eyebrow: 'Changelog',
       title: 'What’s new in Tide',
-      subtitle: 'Product updates, workflow improvements and new integrations shipped for studios and small teams.',
+      subtitle: 'Product updates, workflow improvements and new integrations shipped by Rakit Works.',
       releases: [
         {
           date: 'December 2026',
@@ -705,6 +718,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
     },
     footer: {
       tagline: 'Manajemen proyek untuk studio dan agensi',
+      builtBy: 'Dibuat oleh',
+      rights: 'Hak cipta dilindungi.',
       productHeading: 'Produk',
       resourcesHeading: 'Sumber daya',
       mcpLabel: 'MCP & AI',
@@ -835,6 +850,11 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       pricingHeading: 'Harga',
       pricingSubtitle: `Mulai dengan ${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu tetap di Free untuk tim hingga 3 orang, atau pilih paket flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan tanpa biaya per orang.`,
       compareLink: 'Bandingkan dengan aplikasi per seat',
+      studioEyebrow: 'Dibuat oleh Rakit Works',
+      studioTitle: 'Dibangun oleh studio, untuk studio yang aktif merilis karya.',
+      studioBody:
+        'Tide dibuat dan digunakan setiap hari oleh Rakit Works untuk menjalankan produk kami sendiri serta proyek klien. Kami membangunnya karena ingin pelacak proyek yang cepat dan tenang dengan portal klien dan dukungan AI MCP, tanpa biaya per orang yang membengkak.',
+      studioLinkLabel: 'Kunjungi rakit.works',
       faqHeading: 'Pertanyaan umum',
       faq: [
         {
@@ -1121,7 +1141,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
     changelogPage: {
       eyebrow: 'Pembaruan',
       title: 'Yang baru di Tide',
-      subtitle: 'Pembaruan produk, penyempurnaan alur kerja, dan integrasi baru untuk studio dan tim kecil.',
+      subtitle: 'Pembaruan produk, penyempurnaan alur kerja, dan integrasi baru yang dirilis oleh Rakit Works.',
       releases: [
         {
           date: 'Desember 2026',

@@ -1,5 +1,5 @@
 import { ImageResponse } from 'next/og';
-import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE } from '@/lib/site';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, STUDIO_NAME } from '@/lib/site';
 
 export const alt = `${SITE_NAME}: ${SITE_TAGLINE.toLowerCase()}`;
 export const size = { width: 1200, height: 630 };
@@ -21,8 +21,13 @@ export default function OpengraphImage() {
           color: '#fafafa',
           fontFamily: 'sans-serif',
         }}>
-        <div style={{ fontSize: 96, fontWeight: 800, letterSpacing: -4 }}>
-          {SITE_NAME.toLowerCase()}
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 20 }}>
+          <div style={{ fontSize: 96, fontWeight: 800, letterSpacing: -4 }}>
+            {SITE_NAME.toLowerCase()}
+          </div>
+          <div style={{ fontSize: 28, fontWeight: 500, color: '#a1a1aa' }}>
+            by {STUDIO_NAME}
+          </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div style={{ fontSize: 56, fontWeight: 700, lineHeight: 1.1, maxWidth: 900 }}>

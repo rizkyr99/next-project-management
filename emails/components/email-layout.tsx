@@ -9,6 +9,7 @@ import {
   Section,
   Text,
 } from '@react-email/components';
+import { STUDIO_NAME, STUDIO_URL } from '@/lib/site';
 import type { ReactNode } from 'react';
 
 /**
@@ -62,8 +63,8 @@ export function EmailLayout({
             </Text>
           )}
           <Text style={footer}>
-            Sent by <Link href={appUrl} style={footerLink}>Tide</Link>, project management for small
-            teams.
+            Sent by <Link href={appUrl} style={footerLink}>Tide</Link>, built by{' '}
+            <Link href={STUDIO_URL} style={footerLink}>{STUDIO_NAME}</Link>.
           </Text>
         </Container>
       </Body>
