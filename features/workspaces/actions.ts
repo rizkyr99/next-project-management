@@ -5,10 +5,9 @@ import { requireSession, runAction } from '@/lib/authz';
 import { db } from '@/db/drizzle';
 import { member, user as userTable, workspace } from '@/db/schema';
 import { insertActivity } from '@/lib/activity';
-import { cancelWorkspaceSubscription, syncSeats, trialEndForNewWorkspace } from '@/lib/subscription';
+import { cancelWorkspaceSubscription, trialEndForNewWorkspace } from '@/lib/subscription';
 import { and, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
-import { after } from 'next/server';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { isUniqueViolation } from '@/lib/db-errors';
@@ -188,8 +187,6 @@ export async function removeMember(workspaceSlug: string, memberId: string) {
       action: 'member.removed',
       metadata: { memberName: removedUser?.name ?? 'Unknown' },
     });
-    // One seat fewer on a paid plan (guests aren't billed).
-    if (targetMember.role !== 'guest') after(() => syncSeats(targetWorkspace.id));
 
     revalidatePath(`/workspaces/${workspaceSlug}/settings`);
     return { success: true };

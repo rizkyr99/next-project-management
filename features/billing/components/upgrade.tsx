@@ -17,8 +17,10 @@ import {
   PLAN_DETAILS,
   PLAN_FEATURES,
   planAllows,
+  requiredPlanFor,
   upgradeReasonFor,
   UPGRADE_TITLES,
+  type PaidPlanName,
   type PlanFeature,
   type PlanName,
   type UpgradeReason,
@@ -41,7 +43,7 @@ interface WorkspacePlan {
   plan: PlanName;
   isOwner: boolean;
   teamMembers: number;
-  /** E2: "12 days left" while on the Pro trial; null otherwise. Worked out on the server. */
+  /** E2: "12 days left" while on the Studio trial; null otherwise. Worked out on the server. */
   trialLabel: string | null;
 }
 
@@ -57,7 +59,7 @@ const UpgradeContext = createContext<UpgradeApi | null>(null);
 /** Outside a workspace there's no plan to check: everything is allowed and errors are toasts. */
 const fallback: UpgradeApi = {
   workspaceSlug: '',
-  plan: 'pro',
+  plan: 'studio',
   isOwner: false,
   teamMembers: 0,
   trialLabel: null,
@@ -108,13 +110,14 @@ function UpgradeDialog({
   api,
 }: Readonly<{ reason: UpgradeReason | null; onClose: () => void; api: UpgradeApi }>) {
   const [pending, start] = useTransition();
-  const pro = PLAN_DETAILS.pro;
-  const seats = Math.max(1, api.teamMembers);
+  const targetPlan: PaidPlanName = reason ? requiredPlanFor(reason, api.plan) : 'pro';
+  const details = PLAN_DETAILS[targetPlan];
+
   const upgrade = () =>
     start(async () => {
       try {
-        // Redirects to Stripe Checkout; returns { error } otherwise.
-        const result = await createCheckoutSession(api.workspaceSlug);
+        // Redirects to Polar Checkout; returns { error } otherwise.
+        const result = await createCheckoutSession(api.workspaceSlug, targetPlan);
         if (result && 'error' in result && result.error) toast.error(result.error, { position: 'top-center' });
       } catch (error) {
         unstable_rethrow(error);
@@ -122,14 +125,12 @@ function UpgradeDialog({
       }
     });
 
-  // What was asked for first, then the rest of what Pro adds.
   const items: { key: UpgradeReason | 'storage'; label: string }[] = [
-    { key: 'members', label: memberLimitLabel(pro.maxMembers) },
-    ...(Object.entries(PLAN_FEATURES) as [PlanFeature, (typeof PLAN_FEATURES)[PlanFeature]][]).map(([key, f]) => ({
-      key,
-      label: f.label,
-    })),
-    { key: 'storage', label: `${formatBytes(pro.storageBytes)} of files` },
+    { key: 'members', label: memberLimitLabel(details.maxMembers) },
+    ...(Object.entries(PLAN_FEATURES) as [PlanFeature, (typeof PLAN_FEATURES)[PlanFeature]][])
+      .filter(([, f]) => (f.plans as readonly PlanName[]).includes(targetPlan))
+      .map(([key, f]) => ({ key, label: f.label })),
+    { key: 'storage', label: `${formatBytes(details.storageBytes)} of files` },
   ];
   const ordered = [...items].sort((a, b) => Number(b.key === reason) - Number(a.key === reason));
 
@@ -141,11 +142,11 @@ function UpgradeDialog({
             <DialogHeader>
               <DialogTitle>{UPGRADE_TITLES[reason]}</DialogTitle>
               <DialogDescription>
-                Pro is {usd(pro.priceMonthly)} per team member per month. For this workspace that’s {seats} ×{' '}
-                {usd(pro.priceMonthly)} = {usd(seats * pro.priceMonthly)} a month, and your clients join free.
+                {details.name} is {usd(details.priceMonthly)} a month flat for the whole workspace, with no per-seat
+                fees.
               </DialogDescription>
             </DialogHeader>
-            <ul aria-label='Pro includes' className='space-y-2 text-sm'>
+            <ul aria-label={`${details.name} includes`} className='space-y-2 text-sm'>
               {ordered.map((item) => (
                 <li key={item.key} className={cn('flex gap-2', item.key === reason && 'font-medium')}>
                   <Check className='mt-0.5 size-4 shrink-0 text-primary' aria-hidden />
@@ -162,7 +163,7 @@ function UpgradeDialog({
               </Link>
               {api.isOwner ? (
                 <Button onClick={upgrade} disabled={pending}>
-                  {pending ? 'Opening checkout…' : 'Upgrade to Pro'}
+                  {pending ? 'Opening checkout…' : `Upgrade to ${details.name}`}
                 </Button>
               ) : (
                 <p className='text-sm text-muted-foreground'>Ask the workspace owner to upgrade.</p>
@@ -175,17 +176,20 @@ function UpgradeDialog({
   );
 }
 
-/** A small "Pro" mark on a control the current plan doesn't include. */
-export function ProBadge({ className }: Readonly<{ className?: string }>) {
+/** A small tier mark ("Pro" or "Studio") on a control the current plan doesn't include. */
+export function ProBadge({
+  className,
+  plan = 'pro',
+}: Readonly<{ className?: string; plan?: PaidPlanName }>) {
   return (
     <Badge variant='secondary' className={cn('ml-auto px-1.5 py-0 text-[10px] font-semibold', className)}>
-      Pro
+      {PLAN_DETAILS[plan].name}
     </Badge>
   );
 }
 
 /**
- * E2: "Pro trial, 12 days left" in the sidebar, linking to Billing; the
+ * E2: "Studio trial, 12 days left" in the sidebar, linking to Billing; the
  * owner also gets the way to upgrade. Shown to the team, never to clients.
  */
 export function TrialNotice() {
@@ -194,14 +198,14 @@ export function TrialNotice() {
   return (
     <Link
       href={`/workspaces/${workspaceSlug}/settings?tab=billing`}
-      aria-label={`Pro trial, ${trialLabel}${isOwner ? '. Upgrade to keep Pro' : ''}`}
+      aria-label={`Studio trial, ${trialLabel}${isOwner ? '. Upgrade to keep Studio' : ''}`}
       className='block rounded-lg border bg-card p-3 text-sm transition-colors hover:bg-muted/50'>
       <span className='flex items-center justify-between gap-2'>
-        <span className='font-medium'>Pro trial</span>
+        <span className='font-medium'>Studio trial</span>
         <span className='text-xs text-muted-foreground'>{trialLabel}</span>
       </span>
       <span className='mt-0.5 block text-xs text-muted-foreground'>
-        {isOwner ? 'Upgrade to keep client features.' : 'Client features are on during the trial.'}
+        {isOwner ? 'Upgrade to keep all Studio features.' : 'All Studio features are on during the trial.'}
       </span>
     </Link>
   );

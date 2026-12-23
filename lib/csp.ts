@@ -31,14 +31,14 @@ const SENTRY_REPORT_URI =
 
 /** Origins the app talks to, shared by both policies. */
 const SOURCES = {
-  // Stripe.js; Sentry Replay, lazy-loaded from Sentry's CDN.
-  scripts: ['https://js.stripe.com', 'https://browser.sentry-cdn.com'],
+  // Sentry Replay, lazy-loaded from Sentry's CDN.
+  scripts: ['https://browser.sentry-cdn.com'],
   images: ["'self'", 'blob:', 'data:', 'https://lh3.googleusercontent.com'],
-  frames: ['https://js.stripe.com', 'https://hooks.stripe.com'],
+  frames: ["'self'"],
   // Sentry goes through the same-origin /monitoring tunnel; Speed Insights
   // through /_vercel. Calls' STUN/TURN traffic isn't covered by CSP. Large
   // task files go from the browser to Vercel Blob's API with a one-off token.
-  connect: ["'self'", 'https://api.stripe.com', 'https://vercel.com/api/blob/'],
+  connect: ["'self'", 'https://vercel.com/api/blob/'],
 };
 
 function serialize(directives: Record<string, string[]>) {

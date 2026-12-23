@@ -165,10 +165,11 @@ Validated by [`lib/env.ts`](lib/env.ts); a unit test checks that every variable 
 | `BETTER_AUTH_SECRET` | yes | Signs sessions; 32+ characters (`openssl rand -hex 32`). Changing it signs everyone out. |
 | `BETTER_AUTH_URL` | yes | Absolute base URL, e.g. `http://localhost:3000`. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | yes | Google OAuth client. |
-| `STRIPE_SECRET_KEY` | yes | `sk_test_…` or `sk_live_…`. |
-| `STRIPE_WEBHOOK_SECRET` | yes | Webhook signing secret, `whsec_…`. |
-| `STRIPE_PRO_PRICE_ID` / `STRIPE_BUSINESS_PRICE_ID` | yes | Stripe price IDs for the paid plans. |
-| `STRIPE_PRO_LEGACY_PRICE_IDS` | no | Comma-separated old Pro price IDs. Their subscribers stay Pro. |
+| `POLAR_ACCESS_TOKEN` | yes | Polar organization access token (`polar_oat_…`). |
+| `POLAR_WEBHOOK_SECRET` | yes | Polar webhook signing secret (`polar_whs_…` or `whsec_…`). |
+| `POLAR_PRO_PRODUCT_ID` / `POLAR_STUDIO_PRODUCT_ID` | yes | Polar product IDs for the Pro and Studio plans. |
+| `POLAR_SERVER` | no | `sandbox` (for `sandbox.polar.sh` locally/previews) or `production` (default). |
+| `POLAR_PRO_LEGACY_PRODUCT_IDS` / `POLAR_STUDIO_LEGACY_PRODUCT_IDS` | no | Comma-separated old product IDs whose subscribers keep their tier. |
 | `RESEND_API_KEY` | yes | Resend API key, `re_…`. |
 | `EMAIL_FROM` | production | Sender on a domain verified in Resend, e.g. `Tide <notifications@your-domain>`. Locally it falls back to Resend's test sender, which only reaches the Resend account owner. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | production | Contact address shown on the privacy and terms pages. |

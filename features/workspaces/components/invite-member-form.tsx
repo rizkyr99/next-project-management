@@ -131,7 +131,7 @@ export function InviteMemberForm({
                     <SelectItem value='admin'>Admin</SelectItem>
                     <SelectItem value='guest'>
                       Guest (client)
-                      {!canUse('clientGuests') && <ProBadge />}
+                      {!canUse('clientGuests') && <ProBadge plan='studio' />}
                     </SelectItem>
                   </SelectContent>
                 </Select>

@@ -4,17 +4,25 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { createCheckoutSession, createPortalSession } from '@/features/billing/actions';
-import { formatBytes, memberLimitLabel, PLAN_DETAILS, PLAN_FEATURES, type PlanName } from '@/lib/plans';
+import {
+  formatBytes,
+  isPaidPlan,
+  memberLimitLabel,
+  PLAN_DETAILS,
+  PLAN_FEATURES,
+  type PaidPlanName,
+  type PlanName,
+} from '@/lib/plans';
 import { AlertCircle, Check } from 'lucide-react';
 import { unstable_rethrow } from 'next/navigation';
-import { useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
 export interface WorkspaceBillingProps {
   workspaceSlug: string;
-  /** What the workspace pays for: 'pro' only with a subscription (a trial is shown separately). */
+  /** What the workspace pays for ('pro' | 'studio' only with a subscription; a trial is shown separately). */
   plan: PlanName;
-  /** E2: ISO date the Pro trial ends, while on one. */
+  /** E2: ISO date the Studio trial ends, while on one. */
   trialEndsOn: string | null;
   status: string | null;
   /** ISO date the paid period renews. */
@@ -31,39 +39,60 @@ const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
 function planDescription(plan: PlanName, renewsOn: string | null, trialEndsOn: string | null) {
-  if (plan === 'pro') return renewsOn ? `Renews on ${longDate(renewsOn)}.` : 'Billed monthly.';
+  if (isPaidPlan(plan)) return renewsOn ? `Renews on ${longDate(renewsOn)}.` : 'Billed monthly.';
   if (trialEndsOn) {
-    return `Every Pro feature is on until ${longDate(trialEndsOn)}, no card needed. Then the workspace moves to Free; nothing is deleted.`;
+    return `Every Studio feature is on until ${longDate(trialEndsOn)}, no card needed. Then the workspace moves to Free; nothing is deleted.`;
   }
   return 'Free, with no billing.';
 }
 
+function featuresFor(target: PaidPlanName) {
+  if (target === 'pro') {
+    return Object.values(PLAN_FEATURES)
+      .filter((f) => (f.plans as readonly PlanName[]).includes('pro'))
+      .map((f) => f.label);
+  }
+  return [
+    'Everything in Pro',
+    ...Object.values(PLAN_FEATURES)
+      .filter((f) => !(f.plans as readonly PlanName[]).includes('pro'))
+      .map((f) => f.label),
+  ];
+}
+
 /**
- * E1: a workspace's plan in Settings → Billing. Pro is billed per team
- * member; client guests are free. The owner upgrades through Stripe
- * Checkout and manages payment in Stripe's portal.
+ * A workspace's plan in Settings → Billing. Paid plans are flat monthly
+ * subscriptions per workspace via Polar; the owner upgrades through Polar
+ * Checkout and manages payment in Polar's customer portal.
  */
 export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
   const { workspaceSlug, plan, trialEndsOn, status, renewsOn, teamMembers, guests, hasBillingAccount, isOwner } =
     props;
   const [isPending, startTransition] = useTransition();
-  const pro = PLAN_DETAILS.pro;
+  const [pendingPlan, setPendingPlan] = useState<PaidPlanName | null>(null);
+  const currentDetails = PLAN_DETAILS[plan];
   const free = PLAN_DETAILS.free;
-  const seats = Math.max(1, teamMembers);
 
-  const go = (action: () => Promise<{ error?: string } | undefined | void>, fallback: string) =>
+  const go = (action: () => Promise<{ error?: string } | undefined | void>, fallback: string, target?: PaidPlanName) =>
     startTransition(async () => {
+      setPendingPlan(target ?? null);
       try {
-        // Redirects to Stripe on success; otherwise it returns { error }.
+        // Redirects to Polar on success; otherwise it returns { error }.
         const result = await action();
         if (result && 'error' in result && result.error) toast.error(result.error, { position: 'top-center' });
       } catch (error) {
         unstable_rethrow(error);
         toast.error(fallback, { position: 'top-center' });
+      } finally {
+        setPendingPlan(null);
       }
     });
-  const upgrade = () => go(() => createCheckoutSession(workspaceSlug), 'Could not start checkout. Please try again.');
+
+  const upgrade = (target: PaidPlanName) =>
+    go(() => createCheckoutSession(workspaceSlug, target), 'Could not start checkout. Please try again.', target);
   const manage = () => go(() => createPortalSession(workspaceSlug), 'Could not open the billing portal. Please try again.');
+
+  const upgradeTargets: PaidPlanName[] = plan === 'free' ? ['pro', 'studio'] : plan === 'pro' ? ['studio'] : [];
 
   return (
     <div className='space-y-6'>
@@ -72,7 +101,9 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
           role='alert'
           className='flex flex-wrap items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive'>
           <AlertCircle className='size-4 shrink-0' aria-hidden />
-          <span className='flex-1'>The last payment failed. Update the payment method to keep Pro.</span>
+          <span className='flex-1'>
+            The last payment failed. Update the payment method to keep {currentDetails.name}.
+          </span>
           {isOwner && (
             <Button variant='destructive' size='sm' onClick={manage} disabled={isPending}>
               Update payment
@@ -86,12 +117,10 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
           <div className='flex items-start justify-between gap-4'>
             <div>
               <CardTitle>Current plan</CardTitle>
-              <CardDescription className='mt-1'>
-                {planDescription(plan, renewsOn, trialEndsOn)}
-              </CardDescription>
+              <CardDescription className='mt-1'>{planDescription(plan, renewsOn, trialEndsOn)}</CardDescription>
             </div>
-            <Badge variant={plan === 'pro' || trialEndsOn ? 'default' : 'secondary'}>
-              {trialEndsOn ? 'Pro trial' : PLAN_DETAILS[plan].name}
+            <Badge variant={isPaidPlan(plan) || trialEndsOn ? 'default' : 'secondary'}>
+              {trialEndsOn ? 'Studio trial' : currentDetails.name}
             </Badge>
           </div>
         </CardHeader>
@@ -100,22 +129,20 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
             <span className='text-muted-foreground'>Team members</span>
             <span>
               {teamMembers}
-              {plan === 'free' && !trialEndsOn && free.maxMembers !== null ? ` of ${free.maxMembers}` : ''}
+              {!trialEndsOn && currentDetails.maxMembers !== null ? ` of ${currentDetails.maxMembers}` : ''}
             </span>
           </div>
           <div className='flex justify-between gap-4'>
             <span className='text-muted-foreground'>Client guests</span>
             <span>{guests === 0 ? 'None' : `${guests}, free`}</span>
           </div>
-          {plan === 'pro' && (
+          {isPaidPlan(plan) && (
             <div className='flex justify-between gap-4'>
               <span className='text-muted-foreground'>Monthly cost</span>
-              <span>
-                {seats} × {usd(pro.priceMonthly)} = {usd(seats * pro.priceMonthly)}
-              </span>
+              <span>{usd(currentDetails.priceMonthly)} / month (flat)</span>
             </div>
           )}
-          {plan === 'pro' && isOwner && hasBillingAccount && (
+          {isPaidPlan(plan) && isOwner && hasBillingAccount && (
             <Button variant='outline' onClick={manage} disabled={isPending}>
               Manage billing
             </Button>
@@ -123,41 +150,57 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
         </CardContent>
       </Card>
 
-      {plan === 'free' && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Pro</CardTitle>
-            <CardDescription>
-              {usd(pro.priceMonthly)} per team member per month. For this workspace today:{' '}
-              {seats} × {usd(pro.priceMonthly)} = {usd(seats * pro.priceMonthly)} a month. Clients are always free.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className='space-y-4'>
-            <ul aria-label='What Pro adds' className='space-y-2 text-sm'>
-              <li className='flex gap-2'>
-                <Check className='mt-0.5 size-4 shrink-0 text-primary' aria-hidden />
-                {memberLimitLabel(pro.maxMembers)}
-              </li>
-              {Object.values(PLAN_FEATURES).map((f) => (
-                <li key={f.label} className='flex gap-2'>
-                  <Check className='mt-0.5 size-4 shrink-0 text-primary' aria-hidden />
-                  {f.label}
-                </li>
-              ))}
-              <li className='flex gap-2'>
-                <Check className='mt-0.5 size-4 shrink-0 text-primary' aria-hidden />
-                {formatBytes(pro.storageBytes)} of files, up from {formatBytes(free.storageBytes)}
-              </li>
-            </ul>
-            {isOwner ? (
-              <Button onClick={upgrade} disabled={isPending}>
-                {isPending ? 'Opening checkout…' : 'Upgrade to Pro'}
-              </Button>
-            ) : (
-              <p className='text-sm text-muted-foreground'>Only the workspace owner can upgrade.</p>
-            )}
-          </CardContent>
-        </Card>
+      {upgradeTargets.length > 0 && (
+        <div className={upgradeTargets.length > 1 ? 'grid gap-4 md:grid-cols-2' : ''}>
+          {upgradeTargets.map((target) => {
+            const details = PLAN_DETAILS[target];
+            const featured = target === 'studio';
+            return (
+              <Card key={target} className={featured ? 'border-primary/40' : undefined}>
+                <CardHeader>
+                  <div className='flex items-center justify-between gap-2'>
+                    <CardTitle>{details.name}</CardTitle>
+                    <span className='text-sm font-semibold'>
+                      {usd(details.priceMonthly)}
+                      <span className='font-normal text-muted-foreground'> / mo</span>
+                    </span>
+                  </div>
+                  <CardDescription>
+                    Flat per workspace, no per-seat fee. {details.tagline}.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className='flex flex-col space-y-4'>
+                  <ul aria-label={`What ${details.name} adds`} className='space-y-2 text-sm'>
+                    <li className='flex gap-2'>
+                      <Check className='mt-0.5 size-4 shrink-0 text-primary' aria-hidden />
+                      {memberLimitLabel(details.maxMembers)}
+                    </li>
+                    {featuresFor(target).map((label) => (
+                      <li key={label} className='flex gap-2'>
+                        <Check className='mt-0.5 size-4 shrink-0 text-primary' aria-hidden />
+                        {label}
+                      </li>
+                    ))}
+                    <li className='flex gap-2'>
+                      <Check className='mt-0.5 size-4 shrink-0 text-primary' aria-hidden />
+                      {formatBytes(details.storageBytes)} of files, up from {formatBytes(free.storageBytes)}
+                    </li>
+                  </ul>
+                  {isOwner ? (
+                    <Button
+                      variant={featured ? 'default' : 'outline'}
+                      onClick={() => upgrade(target)}
+                      disabled={isPending}>
+                      {isPending && pendingPlan === target ? 'Opening checkout…' : `Upgrade to ${details.name}`}
+                    </Button>
+                  ) : (
+                    <p className='text-sm text-muted-foreground'>Only the workspace owner can upgrade.</p>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
       )}
     </div>
   );

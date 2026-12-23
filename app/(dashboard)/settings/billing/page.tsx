@@ -2,7 +2,7 @@ import { Badge } from '@/components/ui/badge';
 import { db } from '@/db/drizzle';
 import { member, subscription, workspace } from '@/db/schema';
 import { auth } from '@/lib/auth';
-import { PLAN_DETAILS } from '@/lib/plans';
+import { isPaidPlan, PLAN_DETAILS, type PlanName } from '@/lib/plans';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -48,8 +48,9 @@ export default async function BillingPage() {
         </Link>
         <h1 className='text-2xl font-semibold'>Billing</h1>
         <p className='mt-1 text-sm text-muted-foreground'>
-          Each workspace has its own plan. Pro is ${PLAN_DETAILS.pro.priceMonthly} per team member per month, and
-          clients are always free. The owner manages billing in the workspace&apos;s settings.
+          Each workspace has its own flat monthly plan. Pro is ${PLAN_DETAILS.pro.priceMonthly}/month and Studio is $
+          {PLAN_DETAILS.studio.priceMonthly}/month, with no per-seat fees. The owner manages billing in the
+          workspace&apos;s settings.
         </p>
       </div>
 
@@ -59,7 +60,7 @@ export default async function BillingPage() {
         <ul aria-label='Your workspaces' className='divide-y rounded-lg border'>
           {rows.map((w) => {
             // The same rule as getWorkspacePlan (lib/subscription.ts).
-            const plan = w.paid && w.subPlan === 'pro' ? 'pro' : 'free';
+            const plan: PlanName = w.paid && isPaidPlan(w.subPlan) ? w.subPlan : 'free';
             const canManage = w.role === 'owner' || w.role === 'admin';
             const body = (
               <>
@@ -70,7 +71,7 @@ export default async function BillingPage() {
                     {w.role === 'owner' ? ', you own it' : ''}
                   </span>
                 </span>
-                <Badge variant={plan === 'pro' ? 'default' : 'secondary'}>{PLAN_DETAILS[plan].name}</Badge>
+                <Badge variant={plan !== 'free' ? 'default' : 'secondary'}>{PLAN_DETAILS[plan].name}</Badge>
                 {canManage && <ChevronRight className='size-4 text-muted-foreground' aria-hidden />}
               </>
             );

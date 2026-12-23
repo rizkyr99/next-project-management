@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 };
 
 const PRO = PLAN_DETAILS.pro;
+const STUDIO = PLAN_DETAILS.studio;
 
 /** What a studio gets beyond the three moments above, in the order they ask about it. */
 const FEATURES = [
@@ -60,15 +61,15 @@ const FAQ = [
   },
   {
     q: 'Do I pay for my clients?',
-    a: 'No. Clients join as guests on the projects you share with them, and guests are always free. You pay only for your own team.',
+    a: 'No. Paid plans are flat per workspace with no per-seat fees, and on Studio your clients join as guests on the projects you share with them for free.',
   },
   {
     q: 'How does the free trial work?',
-    a: `A new workspace gets ${TRIAL_DAYS} days of Pro with no card. We email you before it ends. If you don’t upgrade, the workspace moves to Free: nothing is deleted, and clients you invited keep their access.`,
+    a: `A new workspace gets ${TRIAL_DAYS} days of Studio with no card. We email you before it ends. If you don’t upgrade, the workspace moves to Free: nothing is deleted, and clients you invited keep their access.`,
   },
   {
     q: 'Is there a free plan?',
-    a: 'Yes. Free covers a team of up to three with unlimited projects and tasks, boards, labels, checklists and the built-in templates. Pro adds client guests, approvals, share links and your own templates.',
+    a: `Yes. Free covers a team of up to three with unlimited projects and tasks, boards, lists, tables, timelines, labels, checklists and the built-in templates. Pro ($${PRO.priceMonthly}/mo flat) adds up to 8 members, calendar view, custom templates and read-only share links. Studio ($${STUDIO.priceMonthly}/mo flat) adds unlimited members, client guests, approvals and workload.`,
   },
   {
     q: 'What is a workspace?',
@@ -76,7 +77,7 @@ const FAQ = [
   },
   {
     q: 'Can I leave whenever I want?',
-    a: 'Yes. Cancel Pro from your workspace’s Billing settings at any time, and delete your account from Account settings. Workspaces you share with others must be handed over first, so your team keeps its work.',
+    a: 'Yes. Cancel your plan from your workspace’s Billing settings at any time, and delete your account from Account settings. Workspaces you share with others must be handed over first, so your team keeps its work.',
   },
 ];
 
@@ -104,7 +105,8 @@ export default function LandingPage() {
             </Button>
           </div>
           <p className='mt-4 text-sm text-muted-foreground'>
-            {TRIAL_DAYS} days of Pro, no card. Then ${PRO.priceMonthly} per team member a month, or stay on Free.
+            {TRIAL_DAYS} days of Studio, no card. Then flat workspace plans from ${PRO.priceMonthly}/month, or stay on
+            Free.
           </p>
         </div>
 
@@ -175,8 +177,8 @@ export default function LandingPage() {
             Pricing
           </h2>
           <p className='mt-3 max-w-[60ch] text-muted-foreground'>
-            Start with {TRIAL_DAYS} days of Pro, no card. Then stay on Free for a team of three, or pay $
-            {PRO.priceMonthly} per team member for Pro. Your clients are always free.
+            Start with {TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a flat
+            monthly plan from ${PRO.priceMonthly}/month with no per-seat fees.
           </p>
           <div className='mt-10'>
             <PricingTable />

@@ -1,36 +1,51 @@
 import { Button } from '@/components/ui/button';
-import { PLAN_DETAILS, PLAN_FEATURES, PLAN_ORDER, TRIAL_DAYS, memberLimitLabel, storageLimitLabel, type PlanName } from '@/lib/plans';
+import {
+  PLAN_DETAILS,
+  PLAN_FEATURES,
+  PLAN_ORDER,
+  TRIAL_DAYS,
+  memberLimitLabel,
+  storageLimitLabel,
+  type PlanName,
+} from '@/lib/plans';
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 
 /** On every plan. */
 const INCLUDED = [
   'Unlimited projects and tasks',
-  'Board, list and table views, labels and checklists',
-  'Comments, @mentions and email notifications',
-  'Built-in project templates and the studio overview',
+  'Board, list, table and timeline views',
+  'Labels, checklists, comments and @mentions',
+  'Built-in templates and studio overview',
 ];
 
 /** Each plan's list: what everyone gets, plus what only that plan adds. */
 function includes(key: PlanName) {
-  const extra = Object.values(PLAN_FEATURES)
-    .filter((f) => (f.plans as readonly PlanName[]).includes(key))
+  if (key === 'free') return INCLUDED;
+  if (key === 'pro') {
+    const proOnly = Object.values(PLAN_FEATURES)
+      .filter((f) => (f.plans as readonly PlanName[]).includes('pro'))
+      .map((f) => f.label);
+    return ['Everything in Free', ...proOnly];
+  }
+  const studioOnly = Object.values(PLAN_FEATURES)
+    .filter((f) => !(f.plans as readonly PlanName[]).includes('pro'))
     .map((f) => f.label);
-  return key === 'free' ? INCLUDED : ['Everything in Free', ...extra];
+  return ['Everything in Pro', ...studioOnly];
 }
 
 /**
  * Prices, limits and features come from lib/plans.ts, the same source as
- * in-app billing and the server's plan gates. Pro is priced per team
- * member; client guests are free on it.
+ * in-app billing and the server's plan gates. Paid plans are flat monthly
+ * per workspace, with no per-seat fees.
  */
 export function PricingTable({ headingLevel = 'h3' }: Readonly<{ headingLevel?: 'h2' | 'h3' }>) {
   const Heading = headingLevel;
   return (
-    <div className='grid gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-2'>
+    <div className='grid gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-3'>
       {PLAN_ORDER.map((key) => {
         const plan = PLAN_DETAILS[key];
-        const featured = key === 'pro';
+        const featured = key === 'studio';
         return (
           <section
             key={key}
@@ -45,13 +60,13 @@ export function PricingTable({ headingLevel = 'h3' }: Readonly<{ headingLevel?: 
             <p className='flex items-baseline gap-1.5'>
               <span className='font-display text-5xl font-bold tracking-[-0.04em]'>${plan.priceMonthly}</span>
               <span className='text-sm text-muted-foreground'>
-                {plan.perMember ? 'per team member, per month' : 'forever'}
+                {plan.priceMonthly === 0 ? 'forever' : 'per workspace, per month'}
               </span>
             </p>
             <div>
               <p className='font-medium'>{memberLimitLabel(plan.maxMembers)}</p>
               <p className='text-sm text-muted-foreground'>
-                {featured ? 'Clients join free. ' : ''}
+                {key === 'studio' ? 'Clients join free. ' : ''}
                 {storageLimitLabel(plan.storageBytes)}
               </p>
             </div>

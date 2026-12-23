@@ -8,7 +8,7 @@ import { getOwnedWorkspaces, type OwnedWorkspace } from '@/lib/account';
 import { auth } from '@/lib/auth';
 import { toActionError } from '@/lib/authz';
 import { enforceRateLimit } from '@/lib/rate-limit';
-import { stripe } from '@/lib/stripe';
+import { polar } from '@/lib/polar';
 import { and, eq, sql } from 'drizzle-orm';
 import { cookies, headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
@@ -85,13 +85,10 @@ const deleteAccountSchema = z.object({
 /** Subscriptions in these states can still bill, so they're cancelled first. */
 const BILLABLE = new Set(['active', 'trialing', 'past_due', 'incomplete', 'unpaid']);
 
-function isMissingStripeResource(error: unknown) {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: string }).code === 'resource_missing'
-  );
+function isMissingPolarResource(error: unknown) {
+  if (typeof error !== 'object' || error === null) return false;
+  const e = error as { status?: number; statusCode?: number; code?: string; name?: string };
+  return e.status === 404 || e.statusCode === 404 || e.name === 'ResourceNotFound' || e.code === 'resource_missing';
 }
 
 /**
@@ -102,7 +99,7 @@ function isMissingStripeResource(error: unknown) {
  * 2. Refuses while they own a workspace that has other members; those must
  *    be transferred (P2.4) or deleted first. Workspaces only they are in are
  *    deleted with the account.
- * 3. Cancels a billable Stripe subscription; if that fails, nothing is deleted.
+ * 3. Cancels a billable Polar subscription; if that fails, nothing is deleted.
  * 4. Signs out and deletes the user. Foreign keys cascade to sessions,
  *    memberships, owned workspaces, comments, assignments and notifications.
  */
@@ -141,17 +138,17 @@ export async function deleteAccount(
     }
 
     const [sub] = await db
-      .select({ id: subscription.stripeSubscriptionId, status: subscription.status })
+      .select({ id: subscription.polarSubscriptionId, status: subscription.status })
       .from(subscription)
       .where(eq(subscription.userId, userId))
       .limit(1);
     if (sub?.id && sub.status && BILLABLE.has(sub.status)) {
       try {
-        await stripe.subscriptions.cancel(sub.id);
+        await polar.subscriptions.revoke(sub.id);
       } catch (error) {
-        // Already gone on Stripe's side is fine; anything else stops here so
+        // Already gone on Polar's side is fine; anything else stops here so
         // a deleted account is never left with a live subscription.
-        if (!isMissingStripeResource(error)) {
+        if (!isMissingPolarResource(error)) {
           console.error('[account] subscription cancel failed:', error);
           return { error: "We couldn't cancel your subscription, so nothing was deleted. Please try again." };
         }

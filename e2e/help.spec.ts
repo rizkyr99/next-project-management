@@ -16,7 +16,7 @@ test('the help centre is public, and its billing guide matches the plans', async
 
   await page.getByRole('navigation', { name: 'More guides' }).getByRole('link', { name: /Plans, billing/ }).click();
   await expect(page).toHaveURL(/\/help\/billing$/);
-  await expect(page.getByRole('main')).toContainText(`$${PLAN_DETAILS.pro.priceMonthly} per team member per month`);
+  await expect(page.getByRole('main')).toContainText(`$${PLAN_DETAILS.pro.priceMonthly} per workspace per month`);
 
   expect((await page.request.get('/help/not-a-guide')).status()).toBe(404);
   await page.goto('/');

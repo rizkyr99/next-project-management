@@ -3,27 +3,24 @@ import { chain } from '../helpers/db-mock';
 
 const db = vi.hoisted(() => ({ select: vi.fn() }));
 vi.mock('@/db/drizzle', () => ({ db }));
-vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
-const stripe = vi.hoisted(() => ({
-  subscriptions: { retrieve: vi.fn(), cancel: vi.fn() },
-  subscriptionItems: { update: vi.fn() },
+const polar = vi.hoisted(() => ({
+  subscriptions: { revoke: vi.fn() },
 }));
-vi.mock('@/lib/stripe', () => ({ stripe }));
+vi.mock('@/lib/polar', () => ({ polar }));
 
-import * as Sentry from '@sentry/nextjs';
 import {
   cancelWorkspaceSubscription,
   getWorkspacePlan,
   memberLimitProblem,
   planGateProblem,
   planState,
-  syncSeats,
   trialEndForNewWorkspace,
 } from '@/lib/subscription';
 import {
   memberLimitMessage,
   PLAN_GATE_MESSAGES,
   planAllows,
+  requiredPlanFor,
   TRIAL_DAYS,
   trialDaysLeftLabel,
   upgradeReasonFor,
@@ -33,19 +30,32 @@ describe('trials (E2)', () => {
   const NOW = new Date('2026-12-01T12:00:00Z');
   const inDays = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
 
-  it('gives Pro during an unexpired trial, and Free after it', () => {
-    expect(planState(null, inDays(3), NOW)).toEqual({ plan: 'pro', paid: false, onTrial: true, trialEndsAt: inDays(3) });
+  it('gives Studio during an unexpired trial, and Free after it', () => {
+    expect(planState(null, inDays(3), NOW)).toEqual({
+      plan: 'studio',
+      paid: false,
+      onTrial: true,
+      trialEndsAt: inDays(3),
+    });
     expect(planState(null, inDays(-1), NOW)).toMatchObject({ plan: 'free', onTrial: false });
     expect(planState(null, null, NOW)).toMatchObject({ plan: 'free', onTrial: false });
   });
 
-  it('counts paying as Pro, and not as a trial', () => {
+  it('counts paying as Pro or Studio, and not as a trial', () => {
     expect(planState({ status: 'active', plan: 'pro' }, inDays(3), NOW)).toMatchObject({
       plan: 'pro',
       paid: true,
       onTrial: false,
     });
-    expect(planState({ status: 'canceled', plan: 'pro' }, inDays(-1), NOW)).toMatchObject({ plan: 'free', paid: false });
+    expect(planState({ status: 'active', plan: 'studio' }, inDays(3), NOW)).toMatchObject({
+      plan: 'studio',
+      paid: true,
+      onTrial: false,
+    });
+    expect(planState({ status: 'canceled', plan: 'pro' }, inDays(-1), NOW)).toMatchObject({
+      plan: 'free',
+      paid: false,
+    });
   });
 
   it('gives one trial per owner', async () => {
@@ -63,13 +73,25 @@ describe('trials (E2)', () => {
   });
 });
 
-describe('upgradeReasonFor (E3)', () => {
-  it('recognises each gate’s message and the member limit, and nothing else', () => {
+describe('upgradeReasonFor & requiredPlanFor', () => {
+  it('recognises each gate’s message and member limits, and nothing else', () => {
     expect(upgradeReasonFor(PLAN_GATE_MESSAGES.shareLinks)).toBe('shareLinks');
     expect(upgradeReasonFor(PLAN_GATE_MESSAGES.clientGuests)).toBe('clientGuests');
-    expect(upgradeReasonFor(memberLimitMessage(3))).toBe('members');
+    expect(upgradeReasonFor(memberLimitMessage(3, 'free'))).toBe('members');
+    expect(upgradeReasonFor(memberLimitMessage(8, 'pro'))).toBe('members');
     expect(upgradeReasonFor('Not found.')).toBeNull();
     expect(upgradeReasonFor(undefined)).toBeNull();
+  });
+
+  it('maps each reason to the lowest tier that unlocks it', () => {
+    expect(requiredPlanFor('calendar')).toBe('pro');
+    expect(requiredPlanFor('shareLinks')).toBe('pro');
+    expect(requiredPlanFor('savedTemplates')).toBe('pro');
+    expect(requiredPlanFor('clientGuests')).toBe('studio');
+    expect(requiredPlanFor('approvals')).toBe('studio');
+    expect(requiredPlanFor('workload')).toBe('studio');
+    expect(requiredPlanFor('members', 'free')).toBe('pro');
+    expect(requiredPlanFor('members', 'pro')).toBe('studio');
   });
 });
 
@@ -78,7 +100,8 @@ function rows(...results: unknown[][]) {
   for (const r of results) db.select.mockReturnValueOnce(chain(r));
 }
 
-const pro = { plan: 'pro', status: 'active', stripeSubscriptionId: 'sub_1' };
+const pro = { plan: 'pro', status: 'active', polarSubscriptionId: 'sub_1' };
+const studio = { plan: 'studio', status: 'active', polarSubscriptionId: 'sub_2' };
 
 beforeEach(() => vi.resetAllMocks());
 
@@ -88,41 +111,57 @@ describe('getWorkspacePlan', () => {
     expect(await getWorkspacePlan('ws')).toBe('free');
     rows([{ ...pro, status: 'canceled' }]);
     expect(await getWorkspacePlan('ws')).toBe('free');
-    rows([{ ...pro, status: 'unpaid' }]);
+    rows([{ ...studio, status: 'unpaid' }]);
     expect(await getWorkspacePlan('ws')).toBe('free');
   });
 
-  it('stays Pro while active, trialing, or retrying a failed payment', async () => {
+  it('keeps paid tier while active, trialing, or retrying a failed payment', async () => {
     for (const status of ['active', 'trialing', 'past_due']) {
       rows([{ ...pro, status }]);
       expect(await getWorkspacePlan('ws')).toBe('pro');
+      rows([{ ...studio, status }]);
+      expect(await getWorkspacePlan('ws')).toBe('studio');
     }
   });
 });
 
 describe('plan gates', () => {
-  it('puts client features and saved templates on Pro only', () => {
-    for (const f of ['clientGuests', 'approvals', 'shareLinks', 'savedTemplates'] as const) {
+  it('separates Pro features and Studio features cleanly', () => {
+    for (const f of ['calendar', 'savedTemplates', 'shareLinks'] as const) {
       expect(planAllows('free', f)).toBe(false);
       expect(planAllows('pro', f)).toBe(true);
+      expect(planAllows('studio', f)).toBe(true);
+    }
+    for (const f of ['clientGuests', 'approvals', 'workload'] as const) {
+      expect(planAllows('free', f)).toBe(false);
+      expect(planAllows('pro', f)).toBe(false);
+      expect(planAllows('studio', f)).toBe(true);
     }
   });
 
-  it('explains a stopped gate, and lets Pro through', async () => {
+  it('explains a stopped gate, and lets the right tier through', async () => {
     rows([]);
     expect(await planGateProblem('ws', 'approvals')).toBe(PLAN_GATE_MESSAGES.approvals);
     rows([pro]);
+    expect(await planGateProblem('ws', 'approvals')).toBe(PLAN_GATE_MESSAGES.approvals);
+    rows([studio]);
     expect(await planGateProblem('ws', 'approvals')).toBeNull();
   });
 });
 
 describe('memberLimitProblem', () => {
-  it('counts members and pending team invites against Free’s 3 seats', async () => {
-    // plan, members, pending invites
+  it('counts members and pending team invites against Free’s 3-member cap', async () => {
     rows([], [{ n: 2 }], [{ n: 0 }]);
     expect(await memberLimitProblem('ws')).toBeNull();
     rows([], [{ n: 2 }], [{ n: 1 }]);
     expect(await memberLimitProblem('ws')).toMatch(/up to 3 team members/);
+  });
+
+  it('enforces Pro’s 8-member cap', async () => {
+    rows([pro], [{ n: 7 }], [{ n: 0 }]);
+    expect(await memberLimitProblem('ws')).toBeNull();
+    rows([pro], [{ n: 8 }], [{ n: 0 }]);
+    expect(await memberLimitProblem('ws')).toMatch(/Pro workspaces have up to 8 team members/);
   });
 
   it('can leave pending invites out (when one is being accepted)', async () => {
@@ -132,52 +171,21 @@ describe('memberLimitProblem', () => {
     expect(await memberLimitProblem('ws', { includePendingInvites: false })).toMatch(/clients don’t count/);
   });
 
-  it('has no limit on Pro', async () => {
-    rows([pro]);
+  it('has no limit on Studio', async () => {
+    rows([studio]);
     expect(await memberLimitProblem('ws', { adding: 50 })).toBeNull();
   });
 });
 
-describe('syncSeats', () => {
-  it('sets the Stripe quantity to the team member count, prorated', async () => {
-    rows([pro], [{ n: 4 }]);
-    stripe.subscriptions.retrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', quantity: 3 }] } });
-    await syncSeats('ws');
-    expect(stripe.subscriptionItems.update).toHaveBeenCalledWith('si_1', {
-      quantity: 4,
-      proration_behavior: 'create_prorations',
-    });
-  });
-
-  it('leaves Stripe alone when nothing changed, or there’s no paid plan', async () => {
-    rows([pro], [{ n: 3 }]);
-    stripe.subscriptions.retrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', quantity: 3 }] } });
-    await syncSeats('ws');
-    rows([]);
-    await syncSeats('ws');
-    rows([{ ...pro, status: 'canceled' }]);
-    await syncSeats('ws');
-    expect(stripe.subscriptionItems.update).not.toHaveBeenCalled();
-  });
-
-  it('never throws; failures go to Sentry', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    rows([pro], [{ n: 2 }]);
-    stripe.subscriptions.retrieve.mockRejectedValue(new Error('stripe down'));
-    await expect(syncSeats('ws')).resolves.toBeUndefined();
-    expect(Sentry.captureException).toHaveBeenCalled();
-  });
-});
-
 describe('cancelWorkspaceSubscription', () => {
-  it('cancels a live subscription and skips ended or missing ones', async () => {
+  it('revokes a live Polar subscription and skips ended or missing ones', async () => {
     rows([pro]);
     await cancelWorkspaceSubscription('ws');
-    expect(stripe.subscriptions.cancel).toHaveBeenCalledWith('sub_1', { prorate: true });
+    expect(polar.subscriptions.revoke).toHaveBeenCalledWith('sub_1');
     rows([{ ...pro, status: 'canceled' }]);
     await cancelWorkspaceSubscription('ws');
     rows([]);
     await cancelWorkspaceSubscription('ws');
-    expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+    expect(polar.subscriptions.revoke).toHaveBeenCalledTimes(1);
   });
 });

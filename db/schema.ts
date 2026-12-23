@@ -887,18 +887,18 @@ export const subscription = pgTable(
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
     /**
-     * E1: a subscription belongs to a workspace (its plan), billed per team
-     * member. Null only on rows from before E1, when plans were per user.
+     * A subscription belongs to a workspace (its plan), billed flat per workspace
+     * via Polar. Null only on rows from before workspace-scoped billing.
      */
     workspaceId: text('workspace_id')
       .unique()
       .references(() => workspace.id, { onDelete: 'cascade' }),
     /** Who set up billing (the owner at the time); kept if they later leave. */
     userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
-    stripeCustomerId: text('stripe_customer_id').notNull().unique(),
-    stripeSubscriptionId: text('stripe_subscription_id').unique(),
-    stripePriceId: text('stripe_price_id'),
-    stripeCurrentPeriodEnd: timestamp('stripe_current_period_end'),
+    polarCustomerId: text('polar_customer_id').notNull().unique(),
+    polarSubscriptionId: text('polar_subscription_id').unique(),
+    polarProductId: text('polar_product_id'),
+    polarCurrentPeriodEnd: timestamp('polar_current_period_end'),
     status: subscriptionStatusEnum('status'),
     plan: text('plan').notNull().default('free'),
     createdAt: timestamp('created_at').defaultNow().notNull(),

@@ -23,6 +23,7 @@ export interface HelpArticle {
 
 const free = PLAN_DETAILS.free;
 const pro = PLAN_DETAILS.pro;
+const studio = PLAN_DETAILS.studio;
 
 export const HELP_ARTICLES: HelpArticle[] = [
   {
@@ -34,7 +35,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
         heading: 'Your workspace',
         paragraphs: [
           'A workspace is your studio’s space in Tide: its people, projects and plan. You create one when you sign up, and it starts with a short “Getting started” project that shows you around. Delete it whenever you like.',
-          `Every new workspace begins with ${TRIAL_DAYS} days of Pro, so you can try working with clients before deciding on a plan.`,
+          `Every new workspace begins with ${TRIAL_DAYS} days of Studio, so you can try working with clients before deciding on a plan.`,
         ],
       },
       {
@@ -81,7 +82,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
           'Tick the projects that are theirs, and click Send invite.',
         ],
         paragraphs: [
-          'Clients are free: they never count as team members. You can change which projects a client sees later from the member list. Inviting clients is part of Pro.',
+          'Clients are free: they never count as team members. You can change which projects a client sees later from the member list. Inviting clients is part of Studio.',
         ],
       },
       {
@@ -145,34 +146,35 @@ export const HELP_ARTICLES: HelpArticle[] = [
   {
     slug: 'billing',
     title: 'Plans, billing and the trial',
-    summary: `What Free and Pro include, how the ${TRIAL_DAYS}-day trial works, and how billing follows your team.`,
+    summary: `What Free, Pro and Studio include, how the ${TRIAL_DAYS}-day trial works, and how flat workspace billing works.`,
     sections: [
       {
-        heading: 'Free and Pro',
+        heading: 'Free, Pro and Studio',
         paragraphs: [
-          `Free is for a team of up to ${free.maxMembers} with unlimited projects and tasks, boards, labels, checklists, the built-in templates and ${formatBytes(free.storageBytes)} of files.`,
-          `Pro is $${pro.priceMonthly} per team member per month. It adds client guests, approvals, share links, your own templates, unlimited team members and ${formatBytes(pro.storageBytes)} of files. Clients are always free.`,
+          `Free is for a team of up to ${free.maxMembers} with unlimited projects and tasks, boards, lists, tables, timelines, labels, checklists, the built-in templates and ${formatBytes(free.storageBytes)} of files.`,
+          `Pro is $${pro.priceMonthly} per workspace per month (flat, no per-seat fees). It covers up to ${pro.maxMembers} team members, ${formatBytes(pro.storageBytes)} of files, Calendar view, custom templates and read-only share links.`,
+          `Studio is $${studio.priceMonthly} per workspace per month (flat). It adds unlimited team members, ${formatBytes(studio.storageBytes)} of files, free client guests, client approvals and Workload view.`,
         ],
       },
       {
         heading: 'The free trial',
         paragraphs: [
-          `A new workspace gets ${TRIAL_DAYS} days of Pro, with no card. The sidebar counts down, and the owner gets an email ${TRIAL_REMINDER_DAYS} days before it ends and another when it does. Each person gets one trial.`,
-          'If you don’t upgrade, the workspace moves to Free and nothing is deleted. Clients you invited keep their access, share links keep working and open approvals can still be answered; you just can’t add new Pro things until you upgrade.',
+          `A new workspace gets ${TRIAL_DAYS} days of Studio, with no card. The sidebar counts down, and the owner gets an email ${TRIAL_REMINDER_DAYS} days before it ends and another when it does. Each person gets one trial.`,
+          'If you don’t upgrade, the workspace moves to Free and nothing is deleted. Clients you invited keep their access, share links keep working and open approvals can still be answered; you just can’t add new paid features until you upgrade.',
         ],
       },
       {
         heading: 'Upgrade',
         steps: [
           'Open Settings, then Billing. Only the workspace owner can upgrade.',
-          'Click Upgrade to Pro and pay through Stripe.',
-          'You’re billed for each team member. When people join or leave, the next invoice adjusts, prorated. Clients don’t count.',
+          'Choose Pro or Studio and pay through Polar.',
+          'You pay one flat monthly price per workspace with no per-seat fees.',
         ],
       },
       {
         heading: 'Change or cancel',
         paragraphs: [
-          'The owner can update the card, download invoices or cancel from Settings, then Billing, then Manage billing. Cancelling keeps Pro until the end of the paid month, then the workspace moves to Free, with nothing deleted.',
+          'The owner can update the payment method, download invoices or cancel from Settings, then Billing, then Manage billing. Cancelling keeps your paid plan until the end of the paid month, then the workspace moves to Free, with nothing deleted.',
         ],
       },
     ],

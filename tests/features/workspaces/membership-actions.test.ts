@@ -11,8 +11,6 @@ const db = vi.hoisted(() => ({
 vi.mock('@/db/drizzle', () => ({ db }));
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: vi.fn() } } }));
 vi.mock('@/lib/activity', () => ({ insertActivity: vi.fn() }));
-vi.mock('@/lib/subscription', () => ({ syncSeats: vi.fn() }));
-vi.mock('next/server', () => ({ after: (fn: () => unknown) => fn() }));
 vi.mock('@/lib/membership', () => ({
   lockWorkspace: vi.fn(() => ({ kind: 'lock' })),
   unassignFromWorkspaceTasks: vi.fn((userId: string) => ({ kind: 'unassign', userId })),
@@ -29,7 +27,6 @@ import { auth } from '@/lib/auth';
 import { insertActivity } from '@/lib/activity';
 import { AuthzError, requireWorkspaceMember } from '@/lib/authz';
 import { lockWorkspace, unassignFromWorkspaceTasks } from '@/lib/membership';
-import { syncSeats } from '@/lib/subscription';
 import { redirect } from 'next/navigation';
 import { removeMember } from '@/features/workspaces/actions';
 import { leaveWorkspace, transferOwnership } from '@/features/workspaces/membership-actions';
@@ -79,8 +76,6 @@ describe('leaveWorkspace', () => {
     expect(unassignFromWorkspaceTasks).toHaveBeenCalledWith('u-owner', ws.id);
     expect(insertActivity).toHaveBeenCalledWith(expect.objectContaining({ action: 'member.left' }));
     expect(redirect).toHaveBeenCalledWith('/');
-    // E1: one seat fewer on a paid plan.
-    expect(syncSeats).toHaveBeenCalledWith(ws.id);
   });
 
   it('reports the refusal when ownership moved to them meanwhile (delete matched nothing under the lock)', async () => {

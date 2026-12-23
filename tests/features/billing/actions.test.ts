@@ -1,20 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { chain } from '../../helpers/db-mock';
 
-const db = vi.hoisted(() => ({ select: vi.fn(), insert: vi.fn() }));
-const stripe = vi.hoisted(() => ({
-  customers: { create: vi.fn() },
-  checkout: { sessions: { create: vi.fn() } },
-  billingPortal: { sessions: { create: vi.fn() } },
+const db = vi.hoisted(() => ({ select: vi.fn(), update: vi.fn() }));
+const polar = vi.hoisted(() => ({
+  checkouts: { create: vi.fn() },
+  customerSessions: { create: vi.fn() },
+  subscriptions: { update: vi.fn() },
 }));
 
 vi.mock('@/db/drizzle', () => ({ db }));
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: vi.fn() } } }));
-vi.mock('@/lib/stripe', () => ({ stripe, PLANS: { free: { priceId: null }, pro: { priceId: 'price_pro' } } }));
-vi.mock('@/lib/subscription', () => ({ getWorkspacePlanState: vi.fn(), teamMemberCount: vi.fn() }));
+vi.mock('@/lib/polar', () => ({
+  polar,
+  getProductIdForPlan: (plan: 'pro' | 'studio') => (plan === 'studio' ? 'prod_studio' : 'prod_pro'),
+}));
+vi.mock('@/lib/subscription', () => ({ getWorkspacePlanState: vi.fn() }));
 
 import { auth } from '@/lib/auth';
-import { getWorkspacePlanState, teamMemberCount } from '@/lib/subscription';
+import { getWorkspacePlanState } from '@/lib/subscription';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createCheckoutSession, createPortalSession } from '@/features/billing/actions';
@@ -23,113 +26,110 @@ const session = { user: { id: 'user-1', name: 'Alice', email: 'alice@example.com
 const EXPIRED = { error: 'Your session has expired. Log in again to continue.' };
 const ws = { id: 'ws-1', name: 'Northwind', slug: 'northwind' };
 
-function captureInsert() {
-  const values = vi.fn();
-  const onConflictDoUpdate = vi.fn(async () => undefined);
-  db.insert.mockReturnValue({ values: (v: unknown) => (values(v), { onConflictDoUpdate }) });
-  return { values, onConflictDoUpdate };
-}
-
 beforeEach(() => {
   vi.resetAllMocks();
   delete process.env.NEXT_PUBLIC_APP_URL;
   vi.mocked(headers).mockResolvedValue(new Headers({ host: 'tide.test', 'x-forwarded-proto': 'https' }) as never);
   vi.mocked(auth.api.getSession).mockResolvedValue(session as never);
   vi.mocked(getWorkspacePlanState).mockResolvedValue({ plan: 'free', paid: false, onTrial: false, trialEndsAt: null });
-  vi.mocked(teamMemberCount).mockResolvedValue(4);
+  db.update.mockReturnValue(chain(undefined));
 });
 
-describe('createCheckoutSession (E1: per workspace, per team member)', () => {
+describe('createCheckoutSession (Polar flat per workspace)', () => {
   it('needs a session', async () => {
     vi.mocked(auth.api.getSession).mockResolvedValue(null);
-    expect(await createCheckoutSession('northwind')).toEqual(EXPIRED);
-    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    expect(await createCheckoutSession('northwind', 'pro')).toEqual(EXPIRED);
+    expect(polar.checkouts.create).not.toHaveBeenCalled();
   });
 
   it('is for the owner only', async () => {
     db.select.mockReturnValueOnce(chain([]));
-    expect(await createCheckoutSession('northwind')).toEqual({ error: 'Not found.' });
-    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    expect(await createCheckoutSession('northwind', 'pro')).toEqual({ error: 'Not found.' });
+    expect(polar.checkouts.create).not.toHaveBeenCalled();
   });
 
-  it('bills Pro for each team member, reusing the workspace’s customer', async () => {
-    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ stripeCustomerId: 'cus_1' }]));
-    stripe.checkout.sessions.create.mockResolvedValue({ url: 'https://checkout.stripe.test/s' });
+  it('creates a Polar checkout for Pro reusing the existing customer', async () => {
+    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ polarCustomerId: 'cust_1', polarSubscriptionId: null }]));
+    polar.checkouts.create.mockResolvedValue({ url: 'https://checkout.polar.test/s' });
 
-    await createCheckoutSession('northwind');
+    await createCheckoutSession('northwind', 'pro');
 
-    expect(stripe.customers.create).not.toHaveBeenCalled();
-    expect(stripe.checkout.sessions.create).toHaveBeenCalledWith({
-      customer: 'cus_1',
-      mode: 'subscription',
-      line_items: [{ price: 'price_pro', quantity: 4 }],
-      subscription_data: { metadata: { workspaceId: 'ws-1' } },
+    expect(polar.checkouts.create).toHaveBeenCalledWith({
+      products: ['prod_pro'],
+      customer_id: 'cust_1',
+      metadata: { workspaceId: 'ws-1', plan: 'pro' },
       success_url: 'https://tide.test/workspaces/northwind/settings?tab=billing&success=true',
-      cancel_url: 'https://tide.test/workspaces/northwind/settings?tab=billing&canceled=true',
-      metadata: { workspaceId: 'ws-1' },
+      return_url: 'https://tide.test/workspaces/northwind/settings?tab=billing&canceled=true',
     });
-    expect(redirect).toHaveBeenCalledWith('https://checkout.stripe.test/s');
+    expect(redirect).toHaveBeenCalledWith('https://checkout.polar.test/s');
   });
 
-  it('creates and stores a customer for the workspace the first time', async () => {
+  it('passes external_customer_id for a first-time Studio checkout', async () => {
     process.env.NEXT_PUBLIC_APP_URL = 'https://app.tide.test';
     db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([]));
-    stripe.customers.create.mockResolvedValue({ id: 'cus_new' });
-    stripe.checkout.sessions.create.mockResolvedValue({ url: 'https://checkout.stripe.test/n' });
-    const { values, onConflictDoUpdate } = captureInsert();
+    polar.checkouts.create.mockResolvedValue({ url: 'https://checkout.polar.test/n' });
 
-    await createCheckoutSession('northwind');
+    await createCheckoutSession('northwind', 'studio');
 
-    expect(stripe.customers.create).toHaveBeenCalledWith({
-      email: 'alice@example.com',
-      name: 'Northwind',
-      metadata: { workspaceId: 'ws-1', ownerUserId: 'user-1' },
+    expect(polar.checkouts.create).toHaveBeenCalledWith({
+      products: ['prod_studio'],
+      external_customer_id: 'ws-1',
+      customer_email: 'alice@example.com',
+      customer_name: 'Northwind',
+      customer_metadata: { workspaceId: 'ws-1', ownerUserId: 'user-1' },
+      metadata: { workspaceId: 'ws-1', plan: 'studio' },
+      success_url: 'https://app.tide.test/workspaces/northwind/settings?tab=billing&success=true',
+      return_url: 'https://app.tide.test/workspaces/northwind/settings?tab=billing&canceled=true',
     });
-    expect(values).toHaveBeenCalledWith(
-      expect.objectContaining({ workspaceId: 'ws-1', userId: 'user-1', stripeCustomerId: 'cus_new', plan: 'free' }),
-    );
-    expect(onConflictDoUpdate).toHaveBeenCalledOnce();
+    expect(redirect).toHaveBeenCalledWith('https://checkout.polar.test/n');
   });
 
-  it('bills at least one seat', async () => {
-    vi.mocked(teamMemberCount).mockResolvedValue(0);
-    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ stripeCustomerId: 'cus_1' }]));
-    stripe.checkout.sessions.create.mockResolvedValue({ url: 'https://checkout.stripe.test/s' });
-    await createCheckoutSession('northwind');
-    expect(stripe.checkout.sessions.create).toHaveBeenCalledWith(
-      expect.objectContaining({ line_items: [{ price: 'price_pro', quantity: 1 }] }),
-    );
-  });
-
-  it('says so when the workspace is already on Pro', async () => {
+  it('says so when the workspace is already on the requested paid plan', async () => {
     db.select.mockReturnValueOnce(chain([ws]));
     vi.mocked(getWorkspacePlanState).mockResolvedValue({ plan: 'pro', paid: true, onTrial: false, trialEndsAt: null });
-    expect(await createCheckoutSession('northwind')).toEqual({ error: 'This workspace is already on Pro.' });
-    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    expect(await createCheckoutSession('northwind', 'pro')).toEqual({ error: 'This workspace is already on Pro.' });
+    expect(polar.checkouts.create).not.toHaveBeenCalled();
+  });
+
+  it('switches an existing paid Pro subscription to Studio in place with proration', async () => {
+    vi.mocked(getWorkspacePlanState).mockResolvedValue({ plan: 'pro', paid: true, onTrial: false, trialEndsAt: null });
+    db.select
+      .mockReturnValueOnce(chain([ws]))
+      .mockReturnValueOnce(chain([{ polarCustomerId: 'cust_1', polarSubscriptionId: 'sub_1' }]));
+    polar.subscriptions.update.mockResolvedValue({ id: 'sub_1' });
+
+    await createCheckoutSession('northwind', 'studio');
+
+    expect(polar.subscriptions.update).toHaveBeenCalledWith('sub_1', {
+      product_id: 'prod_studio',
+      proration_behavior: 'prorate',
+    });
+    expect(polar.checkouts.create).not.toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalledWith('https://tide.test/workspaces/northwind/settings?tab=billing&upgraded=true');
   });
 
   it('lets a workspace on its trial upgrade (a trial isn’t a subscription)', async () => {
     vi.mocked(getWorkspacePlanState).mockResolvedValue({
-      plan: 'pro',
+      plan: 'studio',
       paid: false,
       onTrial: true,
       trialEndsAt: new Date(Date.now() + 86_400_000),
     });
-    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ stripeCustomerId: 'cus_1' }]));
-    stripe.checkout.sessions.create.mockResolvedValue({ url: 'https://checkout.stripe.test/t' });
-    await createCheckoutSession('northwind');
-    expect(redirect).toHaveBeenCalledWith('https://checkout.stripe.test/t');
+    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([]));
+    polar.checkouts.create.mockResolvedValue({ url: 'https://checkout.polar.test/t' });
+    await createCheckoutSession('northwind', 'studio');
+    expect(redirect).toHaveBeenCalledWith('https://checkout.polar.test/t');
   });
 
-  it('reports a checkout session without a URL, and Stripe failures, kindly', async () => {
-    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ stripeCustomerId: 'cus_1' }]));
-    stripe.checkout.sessions.create.mockResolvedValueOnce({ url: null });
-    expect(await createCheckoutSession('northwind')).toEqual({ error: 'Failed to create checkout session' });
+  it('reports a checkout without a URL, and Polar failures, kindly', async () => {
+    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([]));
+    polar.checkouts.create.mockResolvedValueOnce({ url: null });
+    expect(await createCheckoutSession('northwind', 'pro')).toEqual({ error: 'Failed to create checkout session' });
 
-    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ stripeCustomerId: 'cus_1' }]));
-    stripe.checkout.sessions.create.mockRejectedValueOnce(new Error('stripe down'));
+    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([]));
+    polar.checkouts.create.mockRejectedValueOnce(new Error('polar down'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(await createCheckoutSession('northwind')).toEqual({ error: 'Could not start checkout. Please try again.' });
+    expect(await createCheckoutSession('northwind', 'pro')).toEqual({ error: 'Could not start checkout. Please try again.' });
     expect(redirect).not.toHaveBeenCalled();
   });
 });
@@ -145,17 +145,17 @@ describe('createPortalSession', () => {
   it('needs a billing account', async () => {
     db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([]));
     expect(await createPortalSession('northwind')).toEqual({ error: 'No billing account found' });
-    expect(stripe.billingPortal.sessions.create).not.toHaveBeenCalled();
+    expect(polar.customerSessions.create).not.toHaveBeenCalled();
   });
 
-  it('redirects to the portal, returning to the workspace’s billing tab', async () => {
-    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ stripeCustomerId: 'cus_1' }]));
-    stripe.billingPortal.sessions.create.mockResolvedValue({ url: 'https://portal.stripe.test/p' });
+  it('redirects to the Polar customer portal, returning to the workspace’s billing tab', async () => {
+    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ polarCustomerId: 'cust_1' }]));
+    polar.customerSessions.create.mockResolvedValue({ customer_portal_url: 'https://portal.polar.test/p' });
     await createPortalSession('northwind');
-    expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith({
-      customer: 'cus_1',
+    expect(polar.customerSessions.create).toHaveBeenCalledWith({
+      customer_id: 'cust_1',
       return_url: 'https://tide.test/workspaces/northwind/settings?tab=billing',
     });
-    expect(redirect).toHaveBeenCalledWith('https://portal.stripe.test/p');
+    expect(redirect).toHaveBeenCalledWith('https://portal.polar.test/p');
   });
 });

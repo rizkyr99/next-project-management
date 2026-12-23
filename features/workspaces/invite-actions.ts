@@ -18,8 +18,7 @@ import {
 } from '@/lib/invite-token';
 import { findInviteById, findInviteByToken, type InviteRow } from '@/lib/invites';
 import { enforceRateLimit } from '@/lib/rate-limit';
-import { memberLimitProblem, planGateProblem, syncSeats } from '@/lib/subscription';
-import { after } from 'next/server';
+import { memberLimitProblem, planGateProblem } from '@/lib/subscription';
 
 const inviteSchema = z
   .object({
@@ -413,10 +412,6 @@ export async function acceptInvite(rawRef: InviteRef): Promise<ActionResult> {
         action: 'member.joined',
         metadata: { memberName: session.user.name, role: invite.role },
       });
-      // One more seat on a paid plan. A guest leaves the count as it is, so
-      // the sync does nothing for them.
-      const workspaceId = invite.workspaceId;
-      after(() => syncSeats(workspaceId));
       slug = invite.workspaceSlug;
     }
   } catch (error) {

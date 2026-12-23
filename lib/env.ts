@@ -24,13 +24,18 @@ export const serverEnvSchema = z.object({
   GOOGLE_CLIENT_ID: nonEmpty('Google OAuth client ID'),
   GOOGLE_CLIENT_SECRET: nonEmpty('Google OAuth client secret'),
 
-  STRIPE_SECRET_KEY: z.string().trim().regex(/^(sk|rk)_(test|live)_/, 'must be a Stripe secret key (sk_test_… / sk_live_…)'),
-  STRIPE_WEBHOOK_SECRET: z.string().trim().startsWith('whsec_', 'must be a Stripe webhook secret (whsec_…)'),
-  STRIPE_PRO_PRICE_ID: z.string().trim().startsWith('price_', 'must be a Stripe price ID (price_…)'),
-  // Comma-separated old Pro price IDs. Subscribers on them stay Pro after the price changes.
-  STRIPE_PRO_LEGACY_PRICE_IDS: z.string().trim().optional(),
-  // No longer used: Pro is the only paid plan (E1). Optional so existing deployments still validate.
-  STRIPE_BUSINESS_PRICE_ID: z.string().trim().startsWith('price_', 'must be a Stripe price ID (price_…)').optional(),
+  POLAR_ACCESS_TOKEN: z.string().trim().startsWith('polar_oat_', 'must be a Polar organization access token (polar_oat_…)'),
+  POLAR_WEBHOOK_SECRET: z
+    .string()
+    .trim()
+    .regex(/^(polar_whs_|whsec_)/, 'must be a Polar webhook secret (polar_whs_… / whsec_…)'),
+  POLAR_PRO_PRODUCT_ID: nonEmpty('Polar product ID for Tide Pro'),
+  POLAR_STUDIO_PRODUCT_ID: nonEmpty('Polar product ID for Tide Studio'),
+  // Optional: "sandbox" for local/preview testing against sandbox.polar.sh; defaults to "production".
+  POLAR_SERVER: z.enum(['sandbox', 'production']).optional(),
+  // Optional comma-separated legacy product IDs so existing subscribers keep their tier after catalog changes.
+  POLAR_PRO_LEGACY_PRODUCT_IDS: z.string().trim().optional(),
+  POLAR_STUDIO_LEGACY_PRODUCT_IDS: z.string().trim().optional(),
 
   RESEND_API_KEY: z.string().trim().startsWith('re_', 'must be a Resend API key (re_…)'),
   // Sender on a domain verified in Resend, e.g. "Tide <notifications@tide.example.com>".
@@ -88,6 +93,13 @@ export const serverEnvSchema = z.object({
       code: 'custom',
       path: ['EMAIL_FROM'],
       message: 'required in production (sender on your verified Resend domain)',
+    });
+  }
+  if (env.VERCEL_ENV === 'production' && env.POLAR_SERVER === 'sandbox') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['POLAR_SERVER'],
+      message: 'cannot be "sandbox" in production',
     });
   }
 });
