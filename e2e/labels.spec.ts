@@ -48,8 +48,10 @@ test('create a label from a task, see it on the card, filter by it, and take it 
   await expect(card).toContainText('Design', { timeout: 15000 });
 
   // Filter the board by the label.
+  await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByRole('combobox', { name: 'Label' }).click();
   await page.getByRole('option', { name: 'Design' }).click();
+  await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/[?&]label=/);
   await expect(page.getByRole('button', { name: 'Open task Invoice client' })).toHaveCount(0);
   await expect(card).toBeVisible();

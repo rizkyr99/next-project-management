@@ -40,14 +40,16 @@ test('filter the board and list by assignee, priority, due date and text; sort t
   let order = 0;
   for (const [title, priority, dueIn, mine, description] of rows) {
     const id = crypto.randomUUID();
-    await sql`insert into task (id, title, description, priority, due_date, "order", project_id, status_id)
-      values (${id}, ${title}, ${description}, ${priority}, ${dueIn === null ? null : new Date(Date.now() + dueIn * 86400000).toISOString()}, ${order++}, ${projectId}, ${todo.id})`;
+    const num = order + 1;
+    await sql`insert into task (id, number, title, description, priority, due_date, "order", project_id, status_id)
+      values (${id}, ${num}, ${title}, ${description}, ${priority}, ${dueIn === null ? null : new Date(Date.now() + dueIn * 86400000).toISOString()}, ${order++}, ${projectId}, ${todo.id})`;
     if (mine) await sql`insert into task_assignee (task_id, user_id) values (${id}, ${me})`;
   }
   await page.reload();
   await expect.poll(() => cards(page)).toHaveLength(5);
 
   // Assigned to me.
+  await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByRole('combobox', { name: 'Assignee' }).click();
   await page.getByRole('option', { name: 'Assigned to me' }).click();
   await expect.poll(() => cards(page)).toEqual(['Fix login bug', 'Write release notes']);
@@ -56,18 +58,19 @@ test('filter the board and list by assignee, priority, due date and text; sort t
     'Dragging cards is off',
   );
 
-  // Plus high priority.
+  // Plus high priority (popover stays open).
   await page.getByRole('combobox', { name: 'Priority' }).click();
   await page.getByRole('option', { name: 'High' }).click();
   await expect.poll(() => cards(page)).toEqual(['Fix login bug']);
 
-  // Reset assignee; overdue + text in the description.
+  // Reset assignee & priority; overdue + text in the description.
   await page.getByRole('combobox', { name: 'Assignee' }).click();
   await page.getByRole('option', { name: 'Anyone' }).click();
   await page.getByRole('combobox', { name: 'Priority' }).click();
   await page.getByRole('option', { name: 'Any priority' }).click();
   await page.getByRole('combobox', { name: 'Due date' }).click();
   await page.getByRole('option', { name: 'Overdue' }).click();
+  await page.keyboard.press('Escape');
   await expect.poll(() => cards(page)).toEqual(['Archive old tickets', 'Fix login bug']);
   await page.getByLabel('Filter by text').fill('logged out');
   await expect.poll(() => cards(page)).toEqual(['Fix login bug']);

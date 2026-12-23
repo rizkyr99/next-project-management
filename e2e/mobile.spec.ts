@@ -52,7 +52,7 @@ test('board, filters and touch targets on a phone', async ({ page }) => {
   await assignee.click();
   await page.getByRole('option', { name: 'Assigned to me' }).click();
   await expect(page).toHaveURL(/assignee=me/);
-  await expect(toggle).toHaveText(/Filters \(1\)/);
+  await expect(toggle).toHaveText(/Filters\s*1/);
 
   // Start call is icon-only but keeps its name.
   const call = page.getByRole('button', { name: 'Start call' });

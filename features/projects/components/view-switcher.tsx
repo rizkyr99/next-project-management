@@ -20,19 +20,27 @@ export function ViewSwitcher() {
   const { canUse } = useUpgrade();
 
   return (
-    <div role='group' aria-label='View' className='flex items-center gap-1 bg-secondary w-fit rounded-lg p-1'>
-      {views.map(({ id, label, icon: Icon }) => (
-        <Button
-          key={id}
-          variant={currentView === id ? 'outline' : 'ghost'}
-          size='sm'
-          aria-pressed={currentView === id}
-          onClick={() => setView(id)}>
-          <Icon />
-          <span>{label}</span>
-          {id === 'calendar' && !canUse('calendar') && <ProBadge />}
-        </Button>
-      ))}
+    <div role='group' aria-label='View' className='flex max-w-full items-center gap-0.5 overflow-x-auto'>
+      {views.map(({ id, label, icon: Icon }) => {
+        const active = currentView === id;
+        return (
+          <Button
+            key={id}
+            variant='ghost'
+            size='sm'
+            aria-pressed={active}
+            className={
+              active
+                ? 'h-8 shrink-0 gap-1.5 rounded-md bg-secondary px-2.5 text-xs font-medium text-foreground hover:bg-secondary'
+                : 'h-8 shrink-0 gap-1.5 rounded-md px-2.5 text-xs font-normal text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+            }
+            onClick={() => setView(id)}>
+            <Icon className='size-3.5' />
+            <span>{label}</span>
+            {id === 'calendar' && !canUse('calendar') && <ProBadge />}
+          </Button>
+        );
+      })}
     </div>
   );
 }

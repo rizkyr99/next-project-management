@@ -14,7 +14,7 @@ import { ProjectActionsMenu } from '@/features/projects/components/project-actio
 import type { Metadata } from 'next';
 import { createHash } from 'node:crypto';
 import { TaskDetailSheet } from '@/features/tasks/components/task-detail/task-detail-sheet';
-import { TaskFilterBar } from '@/features/tasks/components/task-filter-bar';
+import { ActiveFilterChips, TaskFilterBar } from '@/features/tasks/components/task-filter-bar';
 import { ViewsMenu } from '@/features/views/components/views-menu';
 import { ProjectLiveUpdates } from '@/features/tasks/components/project-live-updates';
 import { RememberProject } from '@/features/search/components/remember-project';
@@ -255,56 +255,80 @@ export default async function ProjectIdPage({
           {!isGuest && <RestoreProjectButton projectId={data.id} projectName={data.name} />}
         </div>
       )}
-      <div className='px-4 py-2 space-y-2 border-b'>
-        <div className='flex items-start justify-between gap-4'>
-          <div className='min-w-0'>
-            <h1 className='text-lg font-semibold truncate'>{data.name}</h1>
-            {data.description && (
-              <p className='text-sm text-muted-foreground line-clamp-2'>{data.description}</p>
+      <div className='border-b'>
+        <div className='px-4 pt-4 pb-3.5 sm:px-6'>
+          <div className='flex items-start justify-between gap-4'>
+            <div className='min-w-0 flex-1'>
+              <div className='flex flex-wrap items-center gap-x-2.5 gap-y-1'>
+                <h1 className='truncate text-xl font-semibold tracking-tight'>{data.name}</h1>
+                <span
+                  className='inline-flex shrink-0 items-center rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground'
+                  title={`Project key: ${data.key}`}>
+                  {data.key}
+                </span>
+                <ProjectDetails
+                  clientName={data.clientName}
+                  deadline={data.deadline}
+                  status={data.status}
+                  className='sm:ml-1'
+                />
+              </div>
+              {data.description && (
+                <p className='mt-1.5 max-w-3xl text-sm text-muted-foreground line-clamp-2'>
+                  {data.description}
+                </p>
+              )}
+            </div>
+            {!isGuest && (
+              <div className='flex shrink-0 items-center gap-2'>
+                <CallButton
+                  projectId={projectId}
+                  currentUserId={session.user.id}
+                  currentUserName={session.user.name ?? 'User'}
+                />
+                <ProjectActionsMenu
+                  project={{
+                    id: data.id,
+                    name: data.name,
+                    description: data.description,
+                    clientName: data.clientName,
+                    deadline: data.deadline,
+                    status: data.status,
+                    archived: data.archivedAt !== null,
+                    // Only owners and admins manage the share link (C4).
+                    ...((currentWorkspace.role === 'owner' || currentWorkspace.role === 'admin') && {
+                      shareToken: data.shareToken,
+                    }),
+                  }}
+                  canDelete={currentWorkspace.role === 'owner' || currentWorkspace.role === 'admin'}
+                  variant='header'
+                />
+              </div>
             )}
-            <ProjectDetails
-              clientName={data.clientName}
-              deadline={data.deadline}
-              status={data.status}
-              className='mt-1'
-            />
           </div>
-          {!isGuest && (
-          <div className='flex items-center gap-2 shrink-0'>
-            <CallButton
-              projectId={projectId}
-              currentUserId={session.user.id}
-              currentUserName={session.user.name ?? 'User'}
-            />
-            <ProjectActionsMenu
-              project={{
-                id: data.id,
-                name: data.name,
-                description: data.description,
-                clientName: data.clientName,
-                deadline: data.deadline,
-                status: data.status,
-                archived: data.archivedAt !== null,
-                // Only owners and admins manage the share link (C4).
-                ...((currentWorkspace.role === 'owner' || currentWorkspace.role === 'admin') && {
-                  shareToken: data.shareToken,
-                }),
-              }}
-              canDelete={currentWorkspace.role === 'owner' || currentWorkspace.role === 'admin'}
-              variant='header'
-            />
-          </div>
-          )}
         </div>
         <Suspense>
-          <div className='flex flex-wrap items-center gap-x-4 gap-y-2'>
-            <ViewSwitcher />
-            {!isGuest && <ViewsMenu projectId={data.id} saved={savedViews} approvals={approvals.length > 0} />}
-            <TaskFilterBar
+          <div className='border-t border-border/60 bg-muted/20 px-4 py-2 sm:px-6'>
+            <div className='flex flex-wrap items-center justify-between gap-x-4 gap-y-2'>
+              <div className='flex min-w-0 max-w-full items-center gap-2'>
+                <ViewSwitcher />
+                {!isGuest && (
+                  <>
+                    <span className='hidden h-4 w-px shrink-0 bg-border sm:block' aria-hidden />
+                    <ViewsMenu projectId={data.id} saved={savedViews} approvals={approvals.length > 0} />
+                  </>
+                )}
+              </div>
+              <TaskFilterBar
+                members={teamMembers.map((m) => ({ id: m.id, name: m.name }))}
+                currentUserId={session.user.id}
+                labels={workspaceLabels}
+                showApproval={approvals.length > 0}
+              />
+            </div>
+            <ActiveFilterChips
               members={teamMembers.map((m) => ({ id: m.id, name: m.name }))}
-              currentUserId={session.user.id}
               labels={workspaceLabels}
-              showApproval={approvals.length > 0}
             />
           </div>
         </Suspense>

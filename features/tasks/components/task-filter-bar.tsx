@@ -8,6 +8,11 @@ import { statusDotClass } from "@/features/projects/status-colors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -15,10 +20,31 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ListFilter, Search, X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTaskFilters } from "../use-task-filters";
 
 const ANY = "any";
+
+const DUE_LABELS: Record<string, string> = {
+  overdue: "Overdue",
+  week: "Due this week",
+  none: "No due date",
+};
+
+const APPROVAL_LABELS: Record<string, string> = {
+  pending: "Waiting on client",
+  changes_requested: "Changes requested",
+  approved: "Approved",
+};
+
+type FilterBarProps = {
+  members: { id: string; name: string }[];
+  currentUserId: string;
+  /** The workspace's labels; the filter shows only when there are some. */
+  labels?: LabelInfo[];
+  /** Some task here has a client approval round (C3); the filter shows when so, or when it's set. */
+  showApproval?: boolean;
+};
 
 /**
  * Filters for the project views. Everything lives in the URL
@@ -30,14 +56,7 @@ export function TaskFilterBar({
   currentUserId,
   labels = [],
   showApproval = false,
-}: {
-  members: { id: string; name: string }[];
-  currentUserId: string;
-  /** The workspace's labels; the filter shows only when there are some. */
-  labels?: LabelInfo[];
-  /** Some task here has a client approval round (C3); the filter shows when so, or when it's set. */
-  showApproval?: boolean;
-}) {
+}: FilterBarProps) {
   const { filters, active, setFilter, clear } = useTaskFilters();
   // Local text so typing stays smooth; the URL follows shortly after. The
   // URL only overrides the box when it changed from elsewhere (a shared
@@ -63,17 +82,24 @@ export function TaskFilterBar({
     return () => clearTimeout(t);
   }, [text, filters.q, setFilter]);
 
-  // Phones: the three selects fold behind a "Filters" toggle so the bar
-  // stays one row; from sm up they are always shown inline.
   const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const selectCount = [filters.assignee, filters.priority, filters.due, filters.label, filters.approval].filter(
-    Boolean,
-  ).length;
+  const selectCount = [
+    filters.assignee,
+    filters.priority,
+    filters.due,
+    filters.label,
+    filters.approval,
+  ].filter(Boolean).length;
 
   const others = members
     .filter((m) => m.id !== currentUserId)
     .sort((a, b) => a.name.localeCompare(b.name));
+
+  const resetAll = () => {
+    setWritten("");
+    setText("");
+    clear();
+  };
 
   return (
     <div
@@ -83,7 +109,7 @@ export function TaskFilterBar({
     >
       <div className="relative">
         <Search
-          className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
           aria-hidden
         />
         <Input
@@ -92,150 +118,307 @@ export function TaskFilterBar({
           onChange={(e) => setText(e.target.value)}
           placeholder="Filter tasks…"
           aria-label="Filter by text"
-          className="h-8 w-44 pl-8 text-sm sm:w-56"
+          className="h-8 w-40 bg-background/60 pl-8 text-xs focus-visible:bg-background sm:w-52"
         />
       </div>
 
-      <Button
-        variant="outline"
-        size="sm"
-        className="sm:hidden"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <ListFilter />
-        Filters{selectCount > 0 && ` (${selectCount})`}
-      </Button>
-
-      <div
-        id={panelId}
-        className={`${open ? "flex" : "hidden"} w-full flex-wrap items-center gap-2 sm:flex sm:w-auto`}
-      >
-        <Select
-          value={filters.assignee ?? ANY}
-          onValueChange={(v) => setFilter("assignee", v === ANY ? null : v)}
-        >
-          <SelectTrigger
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant={selectCount > 0 ? "secondary" : "outline"}
             size="sm"
-            className="h-8 w-auto min-w-36 text-sm"
-            aria-label="Assignee"
+            className="h-8 gap-1.5 px-2.5 text-xs"
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ANY}>Anyone</SelectItem>
-            <SelectItem value="me">Assigned to me</SelectItem>
-            <SelectItem value="unassigned">Unassigned</SelectItem>
-            {others.map((m) => (
-              <SelectItem key={m.id} value={m.id}>
-                {m.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <ListFilter className="size-3.5" />
+            <span>Filters</span>
+            {selectCount > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary/15 px-1 text-[11px] font-medium tabular-nums text-primary">
+                {selectCount}
+              </span>
+            )}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-72 p-3">
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="text-xs font-medium text-foreground">Filters</span>
+            {selectCount > 0 && (
+              <button
+                type="button"
+                onClick={resetAll}
+                className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Reset
+              </button>
+            )}
+          </div>
 
-        <Select
-          value={filters.priority ?? ANY}
-          onValueChange={(v) => setFilter("priority", v === ANY ? null : v)}
-        >
-          <SelectTrigger
-            size="sm"
-            className="h-8 w-auto min-w-32 text-sm"
-            aria-label="Priority"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ANY}>Any priority</SelectItem>
-            {PRIORITIES.map((p) => (
-              <SelectItem key={p} value={p}>
-                {priorityConfig[p].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          <div className="space-y-2.5">
+            <div className="space-y-1">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Assignee
+              </span>
+              <Select
+                value={filters.assignee ?? ANY}
+                onValueChange={(v) => setFilter("assignee", v === ANY ? null : v)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  aria-label="Assignee"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Anyone</SelectItem>
+                  <SelectItem value="me">Assigned to me</SelectItem>
+                  <SelectItem value="unassigned">Unassigned</SelectItem>
+                  {others.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-        <Select
-          value={filters.due ?? ANY}
-          onValueChange={(v) => setFilter("due", v === ANY ? null : v)}
-        >
-          <SelectTrigger
-            size="sm"
-            className="h-8 w-auto min-w-32 text-sm"
-            aria-label="Due date"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ANY}>Any due date</SelectItem>
-            <SelectItem value="overdue">Overdue</SelectItem>
-            <SelectItem value="week">Due this week</SelectItem>
-            <SelectItem value="none">No due date</SelectItem>
-          </SelectContent>
-        </Select>
+            <div className="space-y-1">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Priority
+              </span>
+              <Select
+                value={filters.priority ?? ANY}
+                onValueChange={(v) => setFilter("priority", v === ANY ? null : v)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  aria-label="Priority"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Any priority</SelectItem>
+                  {PRIORITIES.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {priorityConfig[p].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-        {labels.length > 0 && (
-          <Select
-            value={filters.label ?? ANY}
-            onValueChange={(v) => setFilter("label", v === ANY ? null : v)}
-          >
-            <SelectTrigger
-              size="sm"
-              className="h-8 w-auto min-w-28 text-sm"
-              aria-label="Label"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>Any label</SelectItem>
-              {labels.map((l) => (
-                <SelectItem key={l.id} value={l.id}>
-                  <span className="flex items-center gap-2">
-                    <span className={cn("size-2 rounded-full", statusDotClass(l.color))} aria-hidden />
-                    {l.name}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {(showApproval || filters.approval) && (
-          <Select
-            value={filters.approval ?? ANY}
-            onValueChange={(v) => setFilter("approval", v === ANY ? null : v)}
-          >
-            <SelectTrigger
-              size="sm"
-              className="h-8 w-auto min-w-36 text-sm"
-              aria-label="Approval"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>Any approval</SelectItem>
-              <SelectItem value="pending">Waiting on client</SelectItem>
-              <SelectItem value="changes_requested">Changes requested</SelectItem>
-              <SelectItem value="approved">Approved</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
-      </div>
+            <div className="space-y-1">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Due date
+              </span>
+              <Select
+                value={filters.due ?? ANY}
+                onValueChange={(v) => setFilter("due", v === ANY ? null : v)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="h-8 w-full text-xs"
+                  aria-label="Due date"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Any due date</SelectItem>
+                  <SelectItem value="overdue">Overdue</SelectItem>
+                  <SelectItem value="week">Due this week</SelectItem>
+                  <SelectItem value="none">No due date</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-      {active && (
+            {labels.length > 0 && (
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  Label
+                </span>
+                <Select
+                  value={filters.label ?? ANY}
+                  onValueChange={(v) => setFilter("label", v === ANY ? null : v)}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    aria-label="Label"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ANY}>Any label</SelectItem>
+                    {labels.map((l) => (
+                      <SelectItem key={l.id} value={l.id}>
+                        <span className="flex items-center gap-2">
+                          <span
+                            className={cn("size-2 rounded-full", statusDotClass(l.color))}
+                            aria-hidden
+                          />
+                          {l.name}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {(showApproval || filters.approval) && (
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  Approval
+                </span>
+                <Select
+                  value={filters.approval ?? ANY}
+                  onValueChange={(v) => setFilter("approval", v === ANY ? null : v)}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    aria-label="Approval"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ANY}>Any approval</SelectItem>
+                    <SelectItem value="pending">Waiting on client</SelectItem>
+                    <SelectItem value="changes_requested">Changes requested</SelectItem>
+                    <SelectItem value="approved">Approved</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      {active && selectCount === 0 && (
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => {
-            setWritten("");
-            setText("");
-            clear();
-          }}
+          className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+          onClick={resetAll}
         >
-          <X />
+          <X className="size-3.5" />
           Clear filters
         </Button>
       )}
+    </div>
+  );
+}
+
+/**
+ * Slim strip of removable chips for active select filters so the current
+ * filter state stays visible at a glance even while the Filters popover is closed.
+ */
+export function ActiveFilterChips({
+  members,
+  labels = [],
+}: Pick<FilterBarProps, "members" | "labels">) {
+  const { filters, setFilter, clear } = useTaskFilters();
+
+  const chips: {
+    key: string;
+    label: string;
+    value: string;
+    dotColor?: string | null;
+    onRemove: () => void;
+  }[] = [];
+
+  if (filters.assignee) {
+    const assigneeLabel =
+      filters.assignee === "me"
+        ? "Assigned to me"
+        : filters.assignee === "unassigned"
+          ? "Unassigned"
+          : (members.find((m) => m.id === filters.assignee)?.name ?? filters.assignee);
+    chips.push({
+      key: "assignee",
+      label: "Assignee",
+      value: assigneeLabel,
+      onRemove: () => setFilter("assignee", null),
+    });
+  }
+
+  if (filters.priority) {
+    chips.push({
+      key: "priority",
+      label: "Priority",
+      value: priorityConfig[filters.priority].label,
+      onRemove: () => setFilter("priority", null),
+    });
+  }
+
+  if (filters.due) {
+    chips.push({
+      key: "due",
+      label: "Due",
+      value: DUE_LABELS[filters.due] ?? filters.due,
+      onRemove: () => setFilter("due", null),
+    });
+  }
+
+  if (filters.label) {
+    const found = labels.find((l) => l.id === filters.label);
+    chips.push({
+      key: "label",
+      label: "Label",
+      value: found?.name ?? filters.label,
+      dotColor: found?.color,
+      onRemove: () => setFilter("label", null),
+    });
+  }
+
+  if (filters.approval) {
+    chips.push({
+      key: "approval",
+      label: "Approval",
+      value: APPROVAL_LABELS[filters.approval] ?? filters.approval,
+      onRemove: () => setFilter("approval", null),
+    });
+  }
+
+  if (chips.length === 0) return null;
+
+  return (
+    <div
+      aria-label="Active filters"
+      className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-2"
+    >
+      {chips.map((chip) => (
+        <span
+          key={chip.key}
+          className="inline-flex items-center gap-1 rounded-md border bg-background py-0.5 pl-2 pr-1 text-xs"
+        >
+          <span className="text-muted-foreground">{chip.label}:</span>
+          {chip.dotColor && (
+            <span
+              className={cn("size-2 rounded-full", statusDotClass(chip.dotColor))}
+              aria-hidden
+            />
+          )}
+          <span className="font-medium text-foreground">{chip.value}</span>
+          <button
+            type="button"
+            onClick={chip.onRemove}
+            aria-label={`Remove ${chip.label} filter`}
+            className="ml-0.5 rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-3" />
+          </button>
+        </span>
+      ))}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+        onClick={clear}
+      >
+        <X className="size-3" />
+        Clear filters
+      </Button>
     </div>
   );
 }

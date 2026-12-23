@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { setUrlParams } from '@/features/tasks/use-task-filters';
 import { useResetOnOpen } from '@/hooks/use-reset-on-open';
 import { Bookmark, BookmarkPlus, Check, ChevronDown, Trash2 } from 'lucide-react';
@@ -72,10 +73,17 @@ export function ViewsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant='outline' size='sm' className='h-8 max-w-48' aria-label={`Views: ${current?.name ?? 'none'}`}>
-            <Bookmark />
+          <Button
+            variant={current ? 'secondary' : 'ghost'}
+            size='sm'
+            className={cn(
+              'h-8 max-w-44 shrink-0 gap-1.5 px-2.5 text-xs',
+              !current && 'text-muted-foreground hover:text-foreground',
+            )}
+            aria-label={`Views: ${current?.name ?? 'none'}`}>
+            <Bookmark className='size-3.5' />
             <span className='truncate'>{current?.name ?? 'Views'}</span>
-            <ChevronDown className='opacity-60' />
+            <ChevronDown className='size-3.5 opacity-60' />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align='start' className='w-60'>
