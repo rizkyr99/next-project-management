@@ -1,4 +1,5 @@
 import { Logo } from '@/components/brand/logo';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 
@@ -32,6 +33,7 @@ export function SiteHeader() {
         <Button asChild variant='ghost' size='sm' className='sm:inline-flex md:hidden'>
           <Link href='/pricing'>Pricing</Link>
         </Button>
+        <ThemeToggle />
         <Button asChild variant='ghost' size='sm'>
           <Link href='/login'>Log in</Link>
         </Button>
