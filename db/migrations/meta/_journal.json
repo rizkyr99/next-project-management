@@ -183,6 +183,13 @@
       "when": 1795766866469,
       "tag": "0025_internal_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798021051920,
+      "tag": "0026_mcp_oauth",
+      "breakpoints": true
     }
   ]
 }
