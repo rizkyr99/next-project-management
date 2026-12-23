@@ -6,6 +6,7 @@ import localFont from 'next/font/local';
 import './globals.css';
 import { Toaster } from '@/components/ui/sonner';
 import { ThemeProvider } from '@/components/theme-provider';
+import { LocaleProvider } from '@/components/locale-provider';
 import { QueryProvider } from '@/components/query-provider';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Suspense } from 'react';
@@ -67,8 +68,10 @@ export default function RootLayout({
             defaultTheme='system'
             enableSystem
             disableTransitionOnChange>
-            {children}
-            <Toaster />
+            <LocaleProvider>
+              {children}
+              <Toaster />
+            </LocaleProvider>
           </ThemeProvider>
         </QueryProvider>
         <SpeedInsights />

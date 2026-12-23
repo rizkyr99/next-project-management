@@ -1,46 +1,28 @@
+'use client';
+
+import { useLocale } from '@/components/locale-provider';
 import { Button } from '@/components/ui/button';
-import {
-  PLAN_DETAILS,
-  PLAN_FEATURES,
-  PLAN_ORDER,
-  TRIAL_DAYS,
-  memberLimitLabel,
-  storageLimitLabel,
-  type PlanName,
-} from '@/lib/plans';
+import { formatPlanPrice } from '@/lib/i18n/locale';
+import { MARKETING_COPY } from '@/lib/i18n/marketing';
+import { formatBytes, PLAN_DETAILS, PLAN_ORDER, type PlanName } from '@/lib/plans';
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 
-/** On every plan. */
-const INCLUDED = [
-  'Unlimited projects and tasks',
-  'Board, list, table and timeline views',
-  'Labels, checklists, comments and @mentions',
-  'Built-in templates and studio overview',
-];
-
-/** Each plan's list: what everyone gets, plus what only that plan adds. */
-function includes(key: PlanName) {
-  if (key === 'free') return INCLUDED;
-  if (key === 'pro') {
-    const proOnly = Object.values(PLAN_FEATURES)
-      .filter((f) => (f.plans as readonly PlanName[]).includes('pro'))
-      .map((f) => f.label);
-    return ['Everything in Free', ...proOnly];
-  }
-  const studioOnly = Object.values(PLAN_FEATURES)
-    .filter((f) => !(f.plans as readonly PlanName[]).includes('pro'))
-    .map((f) => f.label);
-  return ['Everything in Pro', ...studioOnly];
-}
-
 /**
- * Prices, limits and features come from lib/plans.ts, the same source as
- * in-app billing and the server's plan gates. Paid plans are flat monthly
- * per workspace, with no per-seat fees.
+ * Prices, limits and features come from lib/plans.ts, localized into USD (en)
+ * or IDR (id) to match Polar's multi-currency catalog.
  */
 export function PricingTable({ headingLevel = 'h3' }: Readonly<{ headingLevel?: 'h2' | 'h3' }>) {
+  const { locale } = useLocale();
+  const t = MARKETING_COPY[locale].pricingTable;
   const Heading = headingLevel;
+
+  const includes = (key: PlanName) => {
+    if (key === 'free') return t.includedInFree;
+    if (key === 'pro') return [t.everythingInFree, ...t.proFeatures];
+    return [t.everythingInPro, ...t.studioFeatures];
+  };
+
   return (
     <div className='grid gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-3'>
       {PLAN_ORDER.map((key) => {
@@ -55,19 +37,22 @@ export function PricingTable({ headingLevel = 'h3' }: Readonly<{ headingLevel?: 
               <Heading id={`plan-${key}`} className='font-display text-xl font-bold tracking-tight'>
                 {plan.name}
               </Heading>
-              <p className='text-sm text-muted-foreground'>{plan.tagline}</p>
+              <p className='text-sm text-muted-foreground'>{t.taglines[key]}</p>
             </div>
-            <p className='flex items-baseline gap-1.5'>
-              <span className='font-display text-5xl font-bold tracking-[-0.04em]'>${plan.priceMonthly}</span>
+            <p className='flex flex-wrap items-baseline gap-1.5'>
+              <span
+                className={`font-display font-bold tracking-[-0.04em] ${locale === 'id' && plan.priceMonthlyIdr > 0 ? 'text-4xl' : 'text-5xl'}`}>
+                {formatPlanPrice(plan, locale)}
+              </span>
               <span className='text-sm text-muted-foreground'>
-                {plan.priceMonthly === 0 ? 'forever' : 'per workspace, per month'}
+                {plan.priceMonthly === 0 ? t.forever : t.perWorkspaceMonth}
               </span>
             </p>
             <div>
-              <p className='font-medium'>{memberLimitLabel(plan.maxMembers)}</p>
+              <p className='font-medium'>{t.memberLimit(plan.maxMembers)}</p>
               <p className='text-sm text-muted-foreground'>
-                {key === 'studio' ? 'Clients join free. ' : ''}
-                {storageLimitLabel(plan.storageBytes)}
+                {key === 'studio' ? t.clientsJoinFree : ''}
+                {t.storageLimit(formatBytes(plan.storageBytes))}
               </p>
             </div>
             <ul className='space-y-2.5 text-sm text-muted-foreground'>
@@ -79,9 +64,7 @@ export function PricingTable({ headingLevel = 'h3' }: Readonly<{ headingLevel?: 
               ))}
             </ul>
             <Button asChild variant={featured ? 'default' : 'outline'} className='mt-auto'>
-              <Link href='/register'>
-                {key === 'free' ? 'Sign up free' : `Try ${plan.name} free for ${TRIAL_DAYS} days`}
-              </Link>
+              <Link href='/register'>{key === 'free' ? t.signUpFree : t.tryFree(plan.name)}</Link>
             </Button>
           </section>
         );

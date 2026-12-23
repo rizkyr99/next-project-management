@@ -1,0 +1,1203 @@
+import { PLAN_DETAILS, TRIAL_DAYS, type PlanName } from '@/lib/plans';
+import type { Locale } from './locale';
+
+const PRO = PLAN_DETAILS.pro;
+const STUDIO = PLAN_DETAILS.studio;
+
+export type CompareCell = true | false | string;
+
+export interface MarketingCopy {
+  nav: {
+    features: string;
+    mcp: string;
+    compare: string;
+    pricing: string;
+    changelog: string;
+    login: string;
+    startTrial: string;
+    homeAria: string;
+  };
+  footer: {
+    tagline: string;
+    productHeading: string;
+    resourcesHeading: string;
+    mcpLabel: string;
+    help: string;
+    privacy: string;
+    terms: string;
+    login: string;
+  };
+  pricingTable: {
+    includedInFree: string[];
+    everythingInFree: string;
+    everythingInPro: string;
+    forever: string;
+    perWorkspaceMonth: string;
+    clientsJoinFree: string;
+    signUpFree: string;
+    tryFree: (planName: string) => string;
+    memberLimit: (max: number | null) => string;
+    storageLimit: (formattedBytes: string) => string;
+    taglines: Record<PlanName, string>;
+    proFeatures: string[];
+    studioFeatures: string[];
+  };
+  calculator: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    teamMembersLabel: string;
+    person: string;
+    people: string;
+    presetSuffix: string;
+    includeClientPortal: string;
+    tideSubtitle: string;
+    perMonth: string;
+    perYear: string;
+    perSeatLabel: string;
+    estimatedSavings: string;
+    to: string;
+    upTo: string;
+    startTrial: string;
+  };
+  home: {
+    newBadge: string;
+    newBanner: string;
+    seeUpdates: string;
+    heroTitle: string;
+    heroBody: string;
+    startTrial: string;
+    exploreFeatures: string;
+    heroFootnote: string;
+    moments: {
+      title: string;
+      body: string[];
+      alt: string;
+    }[];
+    featuresHeading: string;
+    seeAllFeatures: string;
+    features: { title: string; body: string }[];
+    mcpEyebrow: string;
+    mcpTitle: string;
+    mcpBody: string;
+    mcpCta: string;
+    pricingHeading: string;
+    pricingSubtitle: string;
+    compareLink: string;
+    faqHeading: string;
+    faq: { q: string; a: string }[];
+    bottomTitle: string;
+    bottomCta: string;
+  };
+  pricingPage: {
+    title: string;
+    subtitle: string;
+    footnote: string;
+    compareCta: string;
+  };
+  featuresPage: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    startTrial: string;
+    seePricing: string;
+    viewsEyebrow: string;
+    viewsTitle: string;
+    viewsSubtitle: string;
+    views: { title: string; body: string }[];
+    clientEyebrow: string;
+    clientTitle: string;
+    clientSubtitle: string;
+    clientFeatures: { title: string; body: string }[];
+    teamEyebrow: string;
+    teamTitle: string;
+    teamSubtitle: string;
+    teamFeatures: { title: string; body: string }[];
+    mcpBadge: string;
+    mcpTitle: string;
+    mcpBody: string;
+    mcpCta: string;
+  };
+  mcpPage: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    startTrial: string;
+    seeFeatures: string;
+    worksWith: string;
+    clients: string[];
+    setupEyebrow: string;
+    setupTitle: string;
+    setupBody: string;
+    setupBullets: string[];
+    configHeader: string;
+    workflowsEyebrow: string;
+    workflowsTitle: string;
+    examples: { prompt: string; calls: string; outcome: string }[];
+    toolsEyebrow: string;
+    toolsTitle: string;
+    tools: { name: string; desc: string }[];
+    securityEyebrow: string;
+    securityTitle: string;
+    securityPoints: { title: string; body: string }[];
+    bottomTitle: string;
+    bottomCta: string;
+  };
+  comparePage: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    matrixTitle: string;
+    matrixSubtitle: string;
+    capabilityHeader: string;
+    rows: {
+      label: string;
+      tide: CompareCell;
+      linear: CompareCell;
+      asana: CompareCell;
+      clickup: CompareCell;
+      basecamp: CompareCell;
+    }[];
+    yesLabel: string;
+    noLabel: string;
+    fitTitle: string;
+    tradeoffs: { title: string; body: string }[];
+    bottomTitle: string;
+    startTrial: string;
+    viewPricing: string;
+  };
+  changelogPage: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    releases: {
+      date: string;
+      tag: string;
+      title: string;
+      summary: string;
+      highlights: string[];
+    }[];
+    bottomTitle: string;
+    bottomSubtitle: string;
+    bottomCta: string;
+  };
+}
+
+export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
+  en: {
+    nav: {
+      features: 'Features',
+      mcp: 'MCP',
+      compare: 'Compare',
+      pricing: 'Pricing',
+      changelog: 'Changelog',
+      login: 'Log in',
+      startTrial: 'Start free trial',
+      homeAria: 'Tide home',
+    },
+    footer: {
+      tagline: 'Project management for studios and agencies',
+      productHeading: 'Product',
+      resourcesHeading: 'Resources',
+      mcpLabel: 'MCP & AI',
+      help: 'Help',
+      privacy: 'Privacy',
+      terms: 'Terms',
+      login: 'Log in',
+    },
+    pricingTable: {
+      includedInFree: [
+        'Unlimited projects and tasks',
+        'Board, list, table and timeline views',
+        'Labels, checklists, comments and @mentions',
+        'Built-in templates and studio overview',
+      ],
+      everythingInFree: 'Everything in Free',
+      everythingInPro: 'Everything in Pro',
+      forever: 'forever',
+      perWorkspaceMonth: 'per workspace, per month',
+      clientsJoinFree: 'Clients join free. ',
+      signUpFree: 'Sign up free',
+      tryFree: (name) => `Try ${name} free for ${TRIAL_DAYS} days`,
+      memberLimit: (max) => (max === null ? 'Unlimited team members' : `Up to ${max} team members`),
+      storageLimit: (bytes) => `${bytes} of files per workspace`,
+      taglines: {
+        free: 'For a small team getting organised',
+        pro: 'Flat monthly plan for small teams',
+        studio: 'Flat monthly plan for client-facing studios',
+      },
+      proFeatures: [
+        'Calendar view, with drag to reschedule',
+        'Your own project templates',
+        'Read-only share links',
+      ],
+      studioFeatures: [
+        'Client guests on chosen projects, free of charge',
+        'Client approvals',
+        'Workload: who’s busy, week by week',
+      ],
+    },
+    calculator: {
+      eyebrow: 'Cost calculator',
+      title: 'Skip the per-seat tax as your team grows',
+      subtitle: 'Slide to your team size. Clients always join free on Studio and never add to your bill.',
+      teamMembersLabel: 'Team members',
+      person: 'person',
+      people: 'people',
+      presetSuffix: 'people',
+      includeClientPortal: 'Include client guests, approvals and workload (Studio)',
+      tideSubtitle: 'Flat monthly price for your entire workspace',
+      perMonth: '/mo',
+      perYear: '/year',
+      perSeatLabel: '/seat',
+      estimatedSavings: 'Estimated savings:',
+      to: 'to',
+      upTo: 'up to',
+      startTrial: 'Start free trial',
+    },
+    home: {
+      newBadge: 'New',
+      newBanner: 'Flat workspace pricing + Built-in OAuth 2.1 MCP server',
+      seeUpdates: 'See updates',
+      heroTitle: 'Client work, without the email chains.',
+      heroBody:
+        'Tide is where small studios and agencies run their projects: five fast views for your team, a dedicated place for each client to follow progress and approve work, and flat monthly pricing with no per-seat tax.',
+      startTrial: 'Start your free trial',
+      exploreFeatures: 'Explore features',
+      heroFootnote: `${TRIAL_DAYS} days of Studio, no card. Then flat workspace plans from $${PRO.priceMonthly}/month, or stay on Free.`,
+      moments: [
+        {
+          title: 'Bring the client in, only where they belong',
+          body: [
+            'Invite a client as a guest on the projects that are theirs. They see where the work stands, what’s waiting on them and what you’ve shared.',
+            'They never see your other clients, your internal comments or the rest of your workspace.',
+          ],
+          alt: 'What a client sees: only the Acme website project, with tasks in To Do, In Progress, Client review and Done, one awaiting their approval.',
+        },
+        {
+          title: 'Sign-off in one click, not a reply-all',
+          body: [
+            'Ask for approval on a task with a short note. The client gets an email in your studio’s name and approves, or asks for changes and says what.',
+            'The answer shows on the card, reaches whoever asked, and stays in the task’s history.',
+          ],
+          alt: 'Maya Chen asked for approval on the Visual design task: “Homepage, About and Services are ready.” with Approve and Request changes buttons.',
+        },
+        {
+          title: 'Every project’s state before your first coffee',
+          body: [
+            'Your workspace home shows what’s late and due this week across every project, which jobs need a look and why, what’s waiting on clients and what they said.',
+          ],
+          alt: 'The studio overview: tasks due in the next 7 days, Globex rebrand marked at risk, one approval waiting on a client, and Sam Rivera’s latest feedback.',
+        },
+      ],
+      featuresHeading: 'Built for the way studios work',
+      seeAllFeatures: 'See all features',
+      features: [
+        {
+          title: 'Internal until you share it',
+          body: 'Comments, files and internal tasks stay private to your team. Share the ones meant for the client, one at a time.',
+        },
+        {
+          title: 'Five views for every project',
+          body: 'Switch seamlessly between Board, List, Table, Calendar and Timeline views while keeping your active filters and saved views.',
+        },
+        {
+          title: 'Task IDs and instant search',
+          body: 'Every task gets a clean identifier like NP-12 you can copy in one click and find instantly with ⌘K across workspaces.',
+        },
+        {
+          title: 'Every job from a template',
+          body: 'Start a website build, brand identity or content calendar with columns, checklists and offset dates ready, or save your own.',
+        },
+        {
+          title: 'A link for everyone else',
+          body: 'Send a read-only link to the board for stakeholders who will not sign in. Turn it off or replace it whenever you like.',
+        },
+        {
+          title: 'Calls, files and branded emails',
+          body: 'Launch quick project calls from the header, attach files up to 100 MB, and email clients in your studio’s own name.',
+        },
+      ],
+      mcpEyebrow: 'Built-in OAuth 2.1 MCP server',
+      mcpTitle: 'Manage projects directly from Claude, Gemini, Cursor or Antigravity',
+      mcpBody:
+        'Connect your AI agents to Tide with standard OAuth login and 10 scoped tools to create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
+      mcpCta: 'Explore Tide MCP',
+      pricingHeading: 'Pricing',
+      pricingSubtitle: `Start with ${TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a flat monthly plan from $${PRO.priceMonthly}/month with no per-seat fees.`,
+      compareLink: 'Compare with per-seat tools',
+      faqHeading: 'Questions',
+      faq: [
+        {
+          q: 'What does my client see?',
+          a: 'Only the projects you share with them. On those they see the board and the tasks, plus the comments and files you’ve shared and anything they’ve added themselves. They never see your other clients, your internal comments or the rest of your workspace.',
+        },
+        {
+          q: 'Do I pay for my clients?',
+          a: 'No. Paid plans are flat per workspace with no per-seat fees, and on Studio your clients join as guests on the projects you share with them for free.',
+        },
+        {
+          q: 'How does the free trial work?',
+          a: `A new workspace gets ${TRIAL_DAYS} days of Studio with no card. We email you before it ends. If you don’t upgrade, the workspace moves to Free: nothing is deleted, and clients you invited keep their access.`,
+        },
+        {
+          q: 'Is there a free plan?',
+          a: `Yes. Free covers a team of up to three with unlimited projects and tasks, boards, lists, tables, timelines, labels, checklists and the built-in templates. Pro ($${PRO.priceMonthly}/mo flat) adds up to 8 members, calendar view, custom templates and read-only share links. Studio ($${STUDIO.priceMonthly}/mo flat) adds unlimited members, client guests, approvals and workload.`,
+        },
+        {
+          q: 'What is a workspace?',
+          a: 'A workspace is one team’s space: its members, projects and boards. Each workspace has its own plan, and you can have as many as you like.',
+        },
+        {
+          q: 'Can I leave whenever I want?',
+          a: 'Yes. Cancel your plan from your workspace’s Billing settings at any time, and delete your account from Account settings. Workspaces you share with others must be handed over first, so your team keeps its work.',
+        },
+      ],
+      bottomTitle: 'Run your next client project in Tide.',
+      bottomCta: 'Start your free trial',
+    },
+    pricingPage: {
+      title: 'Pricing',
+      subtitle: `Every new workspace starts with ${TRIAL_DAYS} days of Studio, no card needed. After that, stay on Free for a team of up to three, or pick a flat monthly workspace plan with no per-seat fees. The owner can upgrade or cancel from workspace settings whenever they like.`,
+      footnote:
+        'Prices are flat per workspace per month and are billed through Polar, with local currency options where available. Taxes may apply depending on where you are.',
+      compareCta: 'Compare with per-seat tools',
+    },
+    featuresPage: {
+      eyebrow: 'Features',
+      title: 'Everything your studio needs to ship, in one calm workspace.',
+      subtitle:
+        'Tide replaces scattered boards, client email chains and clunky spreadsheets with five fast project views, built-in client approvals, and native AI agent support via MCP.',
+      startTrial: `Start ${TRIAL_DAYS}-day free trial`,
+      seePricing: `See flat pricing (from $${PRO.priceMonthly}/mo)`,
+      viewsEyebrow: 'Project views',
+      viewsTitle: 'Five ways to see the exact same work',
+      viewsSubtitle:
+        'Switch between Board, List, Table, Calendar and Timeline in one click without losing your active filters or URL state.',
+      views: [
+        {
+          title: 'Board view',
+          body: 'Drag cards across custom columns with priorities, labels, checklists, assignees and approval badges.',
+        },
+        {
+          title: 'List view',
+          body: 'Scan tasks quickly, sort by title, priority or due date, and bulk edit status or assignees.',
+        },
+        {
+          title: 'Table view',
+          body: 'Spreadsheet-style density for reviewing schedules, owners, start dates and deadlines side by side.',
+        },
+        {
+          title: 'Calendar view',
+          body: 'See upcoming deliverables across the month and drag tasks onto new dates to reschedule instantly.',
+        },
+        {
+          title: 'Timeline view',
+          body: 'Plan multi-week projects with start-to-due bars so dependencies, overlaps and launch dates stay clear.',
+        },
+        {
+          title: 'Saved views and filters',
+          body: 'Filter by assignee, priority, due window, label or approval state, then save any setup as a reusable view.',
+        },
+      ],
+      clientEyebrow: 'Client collaboration',
+      clientTitle: 'Keep clients in the loop without exposing your internal mess',
+      clientSubtitle:
+        'Most project tools make you choose between keeping clients out completely or paying full seat prices for them. Tide gives every client a clean, scoped view of their own projects for free.',
+      clientFeatures: [
+        {
+          title: 'Free client guests',
+          body: 'Invite clients to only the projects that are theirs. Guests never count toward your workspace limit.',
+        },
+        {
+          title: 'Internal by default',
+          body: 'Comments, files and internal tasks stay private to your team until you explicitly share them with the client.',
+        },
+        {
+          title: 'One-click approvals',
+          body: 'Send a task for client sign-off with a note. Clients approve or request changes in one click, with full history.',
+        },
+        {
+          title: 'Read-only share links',
+          body: 'Share a clean live board link with stakeholders who do not want another login. Revoke or rotate anytime.',
+        },
+        {
+          title: 'Studio-branded emails',
+          body: 'Invites, approval requests and updates arrive from your studio name via Tide, written clearly for clients.',
+        },
+        {
+          title: 'Strict workspace isolation',
+          body: 'Clients never see your other clients, internal workspaces, team settings or private activity logs.',
+        },
+      ],
+      teamEyebrow: 'Daily execution',
+      teamTitle: 'Fast details that add up every day',
+      teamSubtitle:
+        'From human-readable task IDs and instant keyboard search to built-in project calls, Tide stays fast and uncluttered even across dozens of active projects.',
+      teamFeatures: [
+        {
+          title: 'Per-project task IDs',
+          body: 'Every task gets a clean identifier like NP-12 or WEB-4 that you can copy in one click and search with ⌘K.',
+        },
+        {
+          title: 'Weekly workload view',
+          body: 'Spot overloaded teammates week by week across every project before assigning more work.',
+        },
+        {
+          title: 'Built-in project calls',
+          body: 'Start a quick audio or video call right from a project header without switching to another meeting app.',
+        },
+        {
+          title: 'Reusable templates',
+          body: 'Launch new client jobs from built-in or saved project templates with columns, checklists and offset dates.',
+        },
+        {
+          title: 'Files right on the task',
+          body: 'Upload briefs, mockups and deliverables up to 100 MB each, with private storage and per-file client visibility.',
+        },
+        {
+          title: 'Instant ⌘K search',
+          body: 'Jump straight to any task ID, title, project or comment from anywhere in your workspace.',
+        },
+      ],
+      mcpBadge: 'Built-in OAuth 2.1 MCP server',
+      mcpTitle: 'Let Claude, Gemini, Cursor or Antigravity manage tasks directly',
+      mcpBody:
+        'Connect any MCP-compatible AI coding agent to Tide using standard OAuth 2.1 login. No static API keys to copy around, and your exact workspace permissions apply automatically.',
+      mcpCta: 'Explore Tide MCP',
+    },
+    mcpPage: {
+      badge: 'OAuth 2.1 Remote MCP Server',
+      title: 'Your AI agents, natively connected to Tide.',
+      subtitle:
+        'Point Claude, Gemini, Cursor or Antigravity at Tide’s built-in MCP endpoint. Turn specs into structured project boards, check off subtasks as you code, and query sprint status directly from your editor.',
+      startTrial: 'Start free trial',
+      seeFeatures: 'See all features',
+      worksWith: 'Works with:',
+      clients: [
+        'Claude Desktop & Claude Code',
+        'Gemini CLI',
+        'Cursor',
+        'Antigravity',
+        'Any Streamable HTTP MCP client',
+      ],
+      setupEyebrow: 'Connect in 30 seconds',
+      setupTitle: 'One URL. Standard OAuth login. Done.',
+      setupBody:
+        'Because Tide implements OAuth 2.1 Protected Resource discovery, modern MCP clients automatically open your browser to sign in and authorize access. No manual secret tokens to paste into config files.',
+      setupBullets: [
+        'Included on every Tide plan, including Free',
+        'Works with human-readable task IDs like NP-1 and GC-4',
+        'Instant updates reflected live on your team’s board',
+      ],
+      configHeader: 'MCP client configuration',
+      workflowsEyebrow: 'Real workflows',
+      workflowsTitle: 'What you can ask your agent to do',
+      examples: [
+        {
+          prompt: '“Import our 7-week launch roadmap into NeatPost with priorities, start dates, and checklists.”',
+          calls: 'list_projects → bulk_create_tasks → manage_checklist',
+          outcome: 'Creates NP-1 through NP-12 across Backlog, In Progress, and Launch columns in seconds.',
+        },
+        {
+          prompt: '“What high-priority tasks are overdue this week across all Rakit Works projects?”',
+          calls: 'list_projects → list_tasks',
+          outcome: 'Returns a clean summary with task IDs (NP-4, GC-2), owners and due dates.',
+        },
+        {
+          prompt: '“Mark NP-7 as Done, check off the webhook verification step, and leave a PR summary comment.”',
+          calls: 'get_task → manage_checklist → update_task → add_comment',
+          outcome: 'Updates the board and audit trail without ever leaving your editor.',
+        },
+      ],
+      toolsEyebrow: '10 built-in tools',
+      toolsTitle: 'Full project lifecycle over Streamable HTTP',
+      tools: [
+        { name: 'list_workspaces', desc: 'Discover workspaces the signed-in user belongs to.' },
+        { name: 'list_projects', desc: 'Browse active projects with their keys (like NP, WEB) and statuses.' },
+        { name: 'get_project', desc: 'Inspect a project’s columns, members, labels and deadlines.' },
+        { name: 'list_tasks', desc: 'Filter tasks by status, priority, assignee, label or text.' },
+        { name: 'get_task', desc: 'Read a task’s full description, checklist, comments and identifier.' },
+        { name: 'create_task', desc: 'Create a single task with priority, dates, labels and assignees.' },
+        { name: 'bulk_create_tasks', desc: 'Import a full sprint plan or roadmap into a project in one call.' },
+        { name: 'update_task', desc: 'Move columns, change priority, update dates or edit descriptions.' },
+        { name: 'add_comment', desc: 'Post status updates or implementation notes directly on a task.' },
+        { name: 'manage_checklist', desc: 'Add, toggle or clean up checklist items as work ships.' },
+      ],
+      securityEyebrow: 'Security model',
+      securityTitle: 'Built for real multi-tenant teams',
+      securityPoints: [
+        {
+          title: 'OAuth 2.1 with PKCE (no static API keys)',
+          body: 'Agents sign in through Tide’s standard browser consent screen and receive scoped, expiring OAuth tokens.',
+        },
+        {
+          title: 'Your exact workspace permissions',
+          body: 'Every MCP tool checks real workspace membership and roles. Clients and non-members can never cross tenant boundaries.',
+        },
+        {
+          title: 'Internal-task and guest aware',
+          body: 'Guest accounts stay read-only and never see internal tasks, private comments or other clients’ projects.',
+        },
+        {
+          title: 'Zero setup infrastructure',
+          body: 'Hosted right on Tide at /api/mcp over Streamable HTTP with RFC 9728 OAuth discovery built in.',
+        },
+      ],
+      bottomTitle: 'Give your AI tools a real project tracker.',
+      bottomCta: 'Start your free trial',
+    },
+    comparePage: {
+      eyebrow: 'Compare',
+      title: 'Why small studios switch to Tide.',
+      subtitle:
+        'Per-seat project tools punish you every time you hire a designer, invite a contractor or onboard a client. Tide gives your whole workspace flat monthly pricing with client collaboration built in.',
+      matrixTitle: 'Feature and pricing comparison',
+      matrixSubtitle: 'Publicly listed monthly starting rates for paid tiers, compared side by side.',
+      capabilityHeader: 'Capability',
+      rows: [
+        {
+          label: 'Pricing model',
+          tide: `Flat ($${PRO.priceMonthly} or $${STUDIO.priceMonthly}/mo)`,
+          linear: 'Per seat ($8+/user)',
+          asana: 'Per seat ($11+/user)',
+          clickup: 'Per seat ($7+/user)',
+          basecamp: 'Per seat ($15) or $299 flat',
+        },
+        {
+          label: '8-person team cost',
+          tide: `$${PRO.priceMonthly} to $${STUDIO.priceMonthly}/mo`,
+          linear: '$64/mo',
+          asana: '$88/mo',
+          clickup: '$56/mo',
+          basecamp: '$120/mo',
+        },
+        { label: 'Free client guests', tide: true, linear: false, asana: 'Limited', clickup: 'Limited', basecamp: true },
+        { label: 'Internal vs. client-shared comments', tide: true, linear: false, asana: false, clickup: false, basecamp: true },
+        { label: 'One-click client approvals', tide: true, linear: false, asana: 'Higher tier', clickup: 'Add-on / setup', basecamp: false },
+        { label: 'Read-only share links (no login)', tide: true, linear: false, asana: true, clickup: true, basecamp: false },
+        {
+          label: 'Board, List, Table, Calendar, Timeline',
+          tide: true,
+          linear: 'Board, List, Roadmap',
+          asana: true,
+          clickup: true,
+          basecamp: 'Card table & lists',
+        },
+        { label: 'Task IDs (e.g. NP-12)', tide: true, linear: true, asana: false, clickup: 'Paid add-on', basecamp: false },
+        { label: 'Built-in OAuth 2.1 MCP server', tide: true, linear: true, asana: 'Beta', clickup: false, basecamp: false },
+        { label: 'Built-in project calls', tide: true, linear: false, asana: false, clickup: false, basecamp: false },
+      ],
+      yesLabel: 'Yes',
+      noLabel: 'No',
+      fitTitle: 'Honest fit guide',
+      tradeoffs: [
+        {
+          title: 'Choose Linear if…',
+          body: 'You are a pure engineering org living inside GitHub PR automation, cycles and SLAs with zero external client collaboration.',
+        },
+        {
+          title: 'Choose Asana or ClickUp if…',
+          body: 'You are a large enterprise that needs complex multi-department portfolios, custom CRM fields and dedicated procurement teams.',
+        },
+        {
+          title: 'Choose Tide if…',
+          body: 'You are a studio, agency or nimble product team that wants fast views, built-in client portals and AI MCP support for one predictable flat price.',
+        },
+      ],
+      bottomTitle: `Try Tide free for ${TRIAL_DAYS} days, no card required.`,
+      startTrial: 'Start free trial',
+      viewPricing: 'View pricing',
+    },
+    changelogPage: {
+      eyebrow: 'Changelog',
+      title: 'What’s new in Tide',
+      subtitle: 'Product updates, workflow improvements and new integrations shipped for studios and small teams.',
+      releases: [
+        {
+          date: 'December 2026',
+          tag: 'Billing',
+          title: 'Flat workspace pricing with Polar and multi-currency support',
+          summary:
+            'Replaced per-seat billing with predictable flat monthly workspace plans: Free ($0), Pro ($9/month flat for up to 8 members) and Studio ($19/month flat for unlimited members and client portals), powered by Polar with localized currency support.',
+          highlights: [
+            'No more surprise charges when inviting or removing teammates',
+            'Instant Pro to Studio upgrades with clear confirmation and immediate proration',
+            'Self-serve billing portal for payment methods, invoices and cancellations',
+          ],
+        },
+        {
+          date: 'December 2026',
+          tag: 'UI Polish',
+          title: 'Cleaner 2-band project header and compact Filters popover',
+          summary:
+            'Redesigned the project page header into two breathable bands with flat view tabs, a project key badge, and a Linear-style Filters popover with removable active filter chips.',
+          highlights: [
+            'More vertical breathing room between project identity and the view toolbar',
+            'Active filters stay visible as dismissible chips even when the popover is closed',
+            'Improved sidebar truncation for long project names with hover tooltips',
+          ],
+        },
+        {
+          date: 'December 2026',
+          tag: 'Productivity',
+          title: 'Per-project human-readable task identifiers (NP-1, WEB-4)',
+          summary:
+            'Every project now has an automatic uppercase key and every task gets a sequential number so teammates and AI agents can reference exact work items effortlessly.',
+          highlights: [
+            'Click-to-copy task IDs across Board, List, Table, Timeline and the task detail sheet',
+            'Instant lookup by task ID inside ⌘K global search and project filters',
+            'Included automatically in MCP tool responses',
+          ],
+        },
+        {
+          date: 'December 2026',
+          tag: 'AI & Integrations',
+          title: 'Built-in OAuth 2.1 Remote MCP server',
+          summary:
+            'Connect Claude, Gemini, Cursor or Antigravity directly to Tide over Streamable HTTP (/api/mcp) with standard OAuth 2.1 login and 10 scoped project management tools.',
+          highlights: [
+            'Zero static API keys: standard browser OAuth login with PKCE and consent',
+            'Bulk import entire sprint plans, update statuses, post comments and toggle checklists',
+            'Enforces real workspace membership, roles and guest permissions on every call',
+          ],
+        },
+        {
+          date: 'December 2026',
+          tag: 'Views',
+          title: 'Timeline (Gantt) view',
+          summary:
+            'Added a fifth project view alongside Board, List, Table and Calendar so teams can visualize start dates, durations and upcoming deadlines across multi-week schedules.',
+          highlights: [
+            'Shares the exact same URL filters and saved views as every other layout',
+            'Highlights overdue work and active schedules at a glance',
+          ],
+        },
+        {
+          date: 'November 2026',
+          tag: 'Clients',
+          title: 'Client portal, approvals, read-only share links and workload',
+          summary:
+            'Shipped Tide’s studio workflow: invite free client guests to specific projects, keep comments and files internal until shared, request one-click sign-offs, and review team workload week by week.',
+          highlights: [
+            'Internal-by-default comments, attachments and tasks',
+            'Branded client emails sent in your studio’s name',
+            'Read-only share links for stakeholders who do not need an account',
+          ],
+        },
+      ],
+      bottomTitle: 'Ready to try the latest Tide?',
+      bottomSubtitle: `Start a ${TRIAL_DAYS}-day free trial with no card required.`,
+      bottomCta: 'Start free trial',
+    },
+  },
+
+  id: {
+    nav: {
+      features: 'Fitur',
+      mcp: 'MCP',
+      compare: 'Perbandingan',
+      pricing: 'Harga',
+      changelog: 'Pembaruan',
+      login: 'Masuk',
+      startTrial: 'Coba gratis',
+      homeAria: 'Beranda Tide',
+    },
+    footer: {
+      tagline: 'Manajemen proyek untuk studio dan agensi',
+      productHeading: 'Produk',
+      resourcesHeading: 'Sumber daya',
+      mcpLabel: 'MCP & AI',
+      help: 'Bantuan',
+      privacy: 'Privasi',
+      terms: 'Ketentuan',
+      login: 'Masuk',
+    },
+    pricingTable: {
+      includedInFree: [
+        'Proyek dan tugas tanpa batas',
+        'Tampilan Board, List, Table, dan Timeline',
+        'Label, checklist, komentar, dan @mention',
+        'Template bawaan dan ringkasan studio',
+      ],
+      everythingInFree: 'Semua fitur di Free',
+      everythingInPro: 'Semua fitur di Pro',
+      forever: 'selamanya',
+      perWorkspaceMonth: 'per workspace, per bulan',
+      clientsJoinFree: 'Klien bergabung gratis. ',
+      signUpFree: 'Daftar gratis',
+      tryFree: (name) => `Coba ${name} gratis ${TRIAL_DAYS} hari`,
+      memberLimit: (max) => (max === null ? 'Anggota tim tanpa batas' : `Hingga ${max} anggota tim`),
+      storageLimit: (bytes) => `${bytes} penyimpanan file per workspace`,
+      taglines: {
+        free: 'Untuk tim kecil yang mulai rapi bekerja',
+        pro: 'Harga flat bulanan untuk tim kecil',
+        studio: 'Harga flat bulanan untuk studio & agensi berklien',
+      },
+      proFeatures: [
+        'Tampilan Kalender dengan drag-and-drop jadwal',
+        'Template proyek buatan sendiri',
+        'Tautan bagikan read-only (tanpa login)',
+      ],
+      studioFeatures: [
+        'Tamu klien gratis di proyek pilihan Anda',
+        'Persetujuan klien sekali klik',
+        'Workload: pantau beban tim per minggu',
+      ],
+    },
+    calculator: {
+      eyebrow: 'Kalkulator biaya',
+      title: 'Tanpa biaya per seat saat tim Anda berkembang',
+      subtitle:
+        'Geser sesuai jumlah tim Anda. Di paket Studio, klien selalu bergabung gratis dan tidak pernah menambah tagihan.',
+      teamMembersLabel: 'Anggota tim',
+      person: 'orang',
+      people: 'orang',
+      presetSuffix: 'orang',
+      includeClientPortal: 'Sertakan portal klien, approval, dan workload (Studio)',
+      tideSubtitle: 'Harga flat bulanan untuk seluruh workspace Anda',
+      perMonth: '/bln',
+      perYear: '/tahun',
+      perSeatLabel: '/orang',
+      estimatedSavings: 'Estimasi penghematan:',
+      to: 'hingga',
+      upTo: 'hingga',
+      startTrial: 'Mulai coba gratis',
+    },
+    home: {
+      newBadge: 'Baru',
+      newBanner: 'Harga flat per workspace + Server MCP OAuth 2.1 bawaan',
+      seeUpdates: 'Lihat pembaruan',
+      heroTitle: 'Kerja bareng klien, tanpa rantai email yang rumit.',
+      heroBody:
+        'Tide membantu studio kecil dan agensi menjalankan proyek dengan rapi: lima tampilan kerja cepat untuk tim Anda, ruang khusus bagi setiap klien untuk memantau progres dan menyetujui hasil kerja, serta harga flat bulanan tanpa biaya per orang.',
+      startTrial: 'Mulai coba gratis',
+      exploreFeatures: 'Lihat semua fitur',
+      heroFootnote: `${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu harga flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan, atau tetap di Free.`,
+      moments: [
+        {
+          title: 'Undang klien, hanya di proyek yang tepat',
+          body: [
+            'Undang klien sebagai tamu khusus di proyek milik mereka. Mereka melihat progres tugas, hal yang menunggu persetujuan mereka, dan komentar atau file yang Anda bagikan.',
+            'Mereka tidak akan pernah melihat klien lain, diskusi internal tim, atau proyek lain di workspace Anda.',
+          ],
+          alt: 'Tampilan klien di Tide: hanya proyek website Acme dengan kolom To Do, In Progress, Client review, dan Done.',
+        },
+        {
+          title: 'Persetujuan sekali klik, bukan balas-membalas email',
+          body: [
+            'Minta persetujuan langsung di tugas beserta catatan singkat. Klien menerima email atas nama studio Anda dan bisa menyetujui atau meminta revisi dalam satu klik.',
+            'Statusnya langsung tampil di kartu tugas, memberi notifikasi ke peminta, dan tersimpan rapi di riwayat tugas.',
+          ],
+          alt: 'Kartu permintaan persetujuan klien di Tide dengan tombol Setujui dan Minta revisi.',
+        },
+        {
+          title: 'Pantau semua proyek sebelum kopi pertama Anda',
+          body: [
+            'Beranda workspace menampilkan tugas yang terlambat dan jatuh tempo minggu ini lintas proyek, proyek yang butuh perhatian, persetujuan yang menunggu klien, serta masukan terbaru mereka.',
+          ],
+          alt: 'Ringkasan studio Tide menampilkan tenggat 7 hari ke depan, proyek berisiko, dan persetujuan klien.',
+        },
+      ],
+      featuresHeading: 'Dirancang sesuai cara kerja studio',
+      seeAllFeatures: 'Lihat semua fitur',
+      features: [
+        {
+          title: 'Internal sampai Anda bagikan',
+          body: 'Komentar, file, dan tugas internal tetap privat untuk tim Anda. Bagikan ke klien hanya saat sudah siap.',
+        },
+        {
+          title: 'Lima tampilan untuk setiap proyek',
+          body: 'Pindah mulus antara Board, List, Table, Kalender, dan Timeline tanpa kehilangan filter aktif atau tampilan tersimpan.',
+        },
+        {
+          title: 'ID tugas dan pencarian instan',
+          body: 'Setiap tugas punya kode rapi seperti NP-12 yang bisa disalin sekali klik dan dicari cepat dengan ⌘K.',
+        },
+        {
+          title: 'Mulai setiap proyek dari template',
+          body: 'Buat proyek website, branding, atau kalender konten lengkap dengan kolom, checklist, dan jadwal otomatis.',
+        },
+        {
+          title: 'Tautan read-only untuk stakeholder',
+          body: 'Kirim tautan board langsung bagi stakeholder yang tidak ingin membuat akun. Nonaktifkan atau ganti kapan saja.',
+        },
+        {
+          title: 'Panggilan, file, dan email berlabel studio',
+          body: 'Mulai panggilan audio/video langsung dari proyek, unggah file hingga 100 MB, dan kirim email atas nama studio Anda.',
+        },
+      ],
+      mcpEyebrow: 'Server MCP OAuth 2.1 bawaan',
+      mcpTitle: 'Kelola proyek langsung dari Claude, Gemini, Cursor, atau Antigravity',
+      mcpBody:
+        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 10 tool terproteksi untuk membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
+      mcpCta: 'Pelajari Tide MCP',
+      pricingHeading: 'Harga',
+      pricingSubtitle: `Mulai dengan ${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu tetap di Free untuk tim hingga 3 orang, atau pilih paket flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan tanpa biaya per orang.`,
+      compareLink: 'Bandingkan dengan aplikasi per seat',
+      faqHeading: 'Pertanyaan umum',
+      faq: [
+        {
+          q: 'Apa saja yang dilihat klien saya?',
+          a: 'Hanya proyek yang Anda bagikan kepada mereka. Di proyek tersebut mereka melihat board, tugas, komentar, dan file yang Anda tandai terlihat oleh klien, serta masukan yang mereka tambahkan sendiri. Mereka tidak pernah melihat klien lain atau diskusi internal Anda.',
+        },
+        {
+          q: 'Apakah saya harus membayar untuk klien?',
+          a: 'Tidak. Paket berbayar Tide menggunakan harga flat per workspace tanpa biaya per orang, dan di paket Studio klien bergabung sebagai tamu secara gratis.',
+        },
+        {
+          q: 'Bagaimana cara kerja masa coba gratis?',
+          a: `Setiap workspace baru otomatis mendapatkan ${TRIAL_DAYS} hari Studio gratis tanpa kartu kredit. Kami mengirim pengingat sebelum berakhir. Jika tidak upgrade, workspace kembali ke Free tanpa ada data yang dihapus.`,
+        },
+        {
+          q: 'Apakah ada paket gratis?',
+          a: `Ya. Paket Free mencakup hingga 3 anggota tim dengan proyek dan tugas tanpa batas, Board, List, Table, Timeline, label, checklist, dan template bawaan. Paket Pro (Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) menambah hingga 8 anggota, Kalender, template kustom, dan tautan bagikan. Paket Studio (Rp ${STUDIO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) membuka anggota tanpa batas, tamu klien, approval, dan Workload.`,
+        },
+        {
+          q: 'Apa itu workspace?',
+          a: 'Workspace adalah ruang kerja untuk satu tim beserta anggota, proyek, dan board di dalamnya. Setiap workspace memiliki paketnya sendiri.',
+        },
+        {
+          q: 'Bisakah saya berhenti kapan saja?',
+          a: 'Bisa. Batalkan langganan kapan saja lewat Pengaturan Billing workspace, atau hapus akun Anda dari Pengaturan Akun.',
+        },
+      ],
+      bottomTitle: 'Jalankan proyek klien berikutnya dengan lebih tenang di Tide.',
+      bottomCta: 'Mulai coba gratis',
+    },
+    pricingPage: {
+      title: 'Harga',
+      subtitle: `Setiap workspace baru dimulai dengan ${TRIAL_DAYS} hari coba Studio gratis tanpa kartu kredit. Setelah itu, tetap di Free untuk tim hingga 3 orang, atau pilih paket bulanan flat tanpa biaya per seat. Pemilik workspace bisa upgrade atau membatalkan kapan saja dari pengaturan.`,
+      footnote:
+        'Harga bersifat flat per workspace per bulan dan diproses melalui Polar dengan dukungan mata uang Rupiah (IDR) dan Dolar AS (USD). Pajak dapat berlaku sesuai lokasi Anda.',
+      compareCta: 'Bandingkan dengan aplikasi per seat',
+    },
+    featuresPage: {
+      eyebrow: 'Fitur',
+      title: 'Semua yang dibutuhkan studio Anda, dalam satu workspace yang tenang.',
+      subtitle:
+        'Tide menggantikan papan tugas yang terpencar, email klien yang panjang, dan spreadsheet rumit dengan lima tampilan proyek cepat, approval klien bawaan, dan dukungan agen AI lewat MCP.',
+      startTrial: `Coba gratis ${TRIAL_DAYS} hari`,
+      seePricing: `Lihat harga flat (mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bln)`,
+      viewsEyebrow: 'Tampilan proyek',
+      viewsTitle: 'Lima cara melihat pekerjaan yang sama',
+      viewsSubtitle:
+        'Berpindah antara Board, List, Table, Kalender, dan Timeline dalam satu klik tanpa kehilangan filter aktif maupun tautan tampilan.',
+      views: [
+        {
+          title: 'Tampilan Board',
+          body: 'Geser kartu antar kolom kustom lengkap dengan prioritas, label, checklist, penanggung jawab, dan status approval.',
+        },
+        {
+          title: 'Tampilan List',
+          body: 'Pindai daftar tugas dengan cepat, urutkan berdasarkan nama, prioritas, atau tenggat, dan ubah status secara massal.',
+        },
+        {
+          title: 'Tampilan Table',
+          body: 'Tampilan padat bergaya spreadsheet untuk meninjau jadwal, pemilik tugas, tanggal mulai, dan tenggat secara berdampingan.',
+        },
+        {
+          title: 'Tampilan Kalender',
+          body: 'Pantau jadwal deliverable sebulan penuh dan seret tugas ke tanggal baru untuk menjadwalkan ulang secara instan.',
+        },
+        {
+          title: 'Tampilan Timeline',
+          body: 'Rencanakan proyek multi-minggu dengan bar tanggal mulai hingga tenggat agar jadwal rilis tetap terukur.',
+        },
+        {
+          title: 'Filter dan tampilan tersimpan',
+          body: 'Saring berdasarkan PIC, prioritas, tenggat, label, atau status approval, lalu simpan sebagai tampilan favorit Anda.',
+        },
+      ],
+      clientEyebrow: 'Kolaborasi klien',
+      clientTitle: 'Libatkan klien tanpa membuka dapur internal tim Anda',
+      clientSubtitle:
+        'Sebagian besar aplikasi proyek memaksa Anda memilih: membiarkan klien di luar sistem atau membayar kursi penuh untuk mereka. Tide memberi setiap klien akses bersih ke proyek mereka secara gratis.',
+      clientFeatures: [
+        {
+          title: 'Tamu klien gratis',
+          body: 'Undang klien hanya ke proyek yang relevan bagi mereka. Tamu klien tidak pernah dihitung ke batas anggota tim.',
+        },
+        {
+          title: 'Internal secara bawaan',
+          body: 'Komentar, lampiran file, dan tugas internal tetap privat bagi tim sampai Anda memilih untuk membagikannya.',
+        },
+        {
+          title: 'Approval sekali klik',
+          body: 'Kirim tugas untuk disetujui klien beserta catatan. Klien menyetujui atau meminta revisi dalam satu klik dengan riwayat lengkap.',
+        },
+        {
+          title: 'Tautan read-only',
+          body: 'Bagikan tautan board langsung bagi stakeholder yang tidak perlu login. Nonaktifkan atau ganti tautan kapan saja.',
+        },
+        {
+          title: 'Email atas nama studio Anda',
+          body: 'Undangan, permintaan approval, dan notifikasi dikirim atas nama studio Anda melalui Tide dengan bahasa yang ramah klien.',
+        },
+        {
+          title: 'Isolasi workspace ketat',
+          body: 'Klien tidak akan pernah melihat klien lain, workspace internal, pengaturan tim, atau log aktivitas privat.',
+        },
+      ],
+      teamEyebrow: 'Eksekusi harian',
+      teamTitle: 'Detail cepat yang terasa setiap hari',
+      teamSubtitle:
+        'Dari kode tugas yang mudah disebut dan pencarian keyboard instan hingga panggilan proyek bawaan, Tide tetap ringan dan rapi di puluhan proyek aktif.',
+      teamFeatures: [
+        {
+          title: 'ID tugas per proyek',
+          body: 'Setiap tugas mendapat kode seperti NP-12 atau WEB-4 yang bisa disalin sekali klik dan dicari lewat ⌘K.',
+        },
+        {
+          title: 'Tampilan Workload mingguan',
+          body: 'Lihat beban kerja tiap anggota tim per minggu lintas proyek sebelum memberikan tugas tambahan.',
+        },
+        {
+          title: 'Panggilan proyek bawaan',
+          body: 'Mulai panggilan audio atau video langsung dari header proyek tanpa perlu berpindah aplikasi rapat.',
+        },
+        {
+          title: 'Template proyek',
+          body: 'Mulai proyek klien baru dari template bawaan atau buatan sendiri lengkap dengan kolom, checklist, dan jarak tenggat.',
+        },
+        {
+          title: 'File menempel di tugas',
+          body: 'Unggah brief, mockup, dan aset hingga 100 MB per file dengan penyimpanan privat dan kontrol visibilitas klien.',
+        },
+        {
+          title: 'Pencarian instan ⌘K',
+          body: 'Lompat langsung ke kode tugas, judul, proyek, atau komentar mana pun dari mana saja di workspace Anda.',
+        },
+      ],
+      mcpBadge: 'Server MCP OAuth 2.1 bawaan',
+      mcpTitle: 'Biarkan Claude, Gemini, Cursor, atau Antigravity mengelola tugas langsung',
+      mcpBody:
+        'Hubungkan agen coding AI yang mendukung MCP ke Tide menggunakan login OAuth 2.1 standar. Tanpa API key statis, dan hak akses workspace Anda otomatis berlaku.',
+      mcpCta: 'Pelajari Tide MCP',
+    },
+    mcpPage: {
+      badge: 'Server MCP Remote OAuth 2.1',
+      title: 'Agen AI Anda, terhubung langsung ke Tide.',
+      subtitle:
+        'Arahkan Claude, Gemini, Cursor, atau Antigravity ke endpoint MCP bawaan Tide. Ubah spesifikasi menjadi papan proyek terstruktur, centang subtugas saat ngoding, dan cek progres sprint langsung dari editor Anda.',
+      startTrial: 'Mulai coba gratis',
+      seeFeatures: 'Lihat semua fitur',
+      worksWith: 'Kompatibel dengan:',
+      clients: [
+        'Claude Desktop & Claude Code',
+        'Gemini CLI',
+        'Cursor',
+        'Antigravity',
+        'Semua klien MCP Streamable HTTP',
+      ],
+      setupEyebrow: 'Terhubung dalam 30 detik',
+      setupTitle: 'Satu URL. Login OAuth standar. Selesai.',
+      setupBody:
+        'Karena Tide mendukung standar OAuth 2.1 Protected Resource discovery, klien MCP modern otomatis membuka browser Anda untuk login dan menyetujui akses. Tidak ada token rahasia manual yang perlu disalin ke file konfigurasi.',
+      setupBullets: [
+        'Tersedia di semua paket Tide, termasuk paket Free',
+        'Mendukung kode tugas seperti NP-1 dan GC-4 secara langsung',
+        'Setiap perubahan langsung muncul di board tim Anda',
+      ],
+      configHeader: 'Konfigurasi klien MCP',
+      workflowsEyebrow: 'Alur kerja nyata',
+      workflowsTitle: 'Contoh perintah ke agen AI Anda',
+      examples: [
+        {
+          prompt: '“Masukkan roadmap peluncuran 7 minggu kita ke proyek NeatPost lengkap dengan prioritas, tanggal mulai, dan checklist.”',
+          calls: 'list_projects → bulk_create_tasks → manage_checklist',
+          outcome: 'Membuat tugas NP-1 sampai NP-12 di kolom Backlog, In Progress, dan Launch dalam hitungan detik.',
+        },
+        {
+          prompt: '“Tugas prioritas tinggi apa saja yang lewat tenggat minggu ini di seluruh proyek Rakit Works?”',
+          calls: 'list_projects → list_tasks',
+          outcome: 'Menampilkan ringkasan rapi lengkap dengan kode tugas (NP-4, GC-2), PIC, dan tenggatnya.',
+        },
+        {
+          prompt: '“Pindahkan NP-7 ke Done, centang item verifikasi webhook, dan tulis ringkasan PR di komentar.”',
+          calls: 'get_task → manage_checklist → update_task → add_comment',
+          outcome: 'Memperbarui board dan catatan tim tanpa pernah keluar dari editor kode Anda.',
+        },
+      ],
+      toolsEyebrow: '10 tool bawaan',
+      toolsTitle: 'Siklus proyek lengkap lewat Streamable HTTP',
+      tools: [
+        { name: 'list_workspaces', desc: 'Melihat daftar workspace yang diikuti pengguna.' },
+        { name: 'list_projects', desc: 'Menjelajahi proyek aktif beserta kode proyek (NP, WEB) dan statusnya.' },
+        { name: 'get_project', desc: 'Membaca kolom, anggota tim, label, dan tenggat proyek.' },
+        { name: 'list_tasks', desc: 'Menyaring tugas menurut status, prioritas, PIC, label, atau kata kunci.' },
+        { name: 'get_task', desc: 'Membaca deskripsi lengkap, checklist, komentar, dan ID tugas.' },
+        { name: 'create_task', desc: 'Membuat tugas baru dengan prioritas, tanggal, label, dan PIC.' },
+        { name: 'bulk_create_tasks', desc: 'Mengimpor seluruh rencana sprint atau roadmap sekaligus dalam satu panggilan.' },
+        { name: 'update_task', desc: 'Memindahkan kolom, mengubah prioritas, jadwal, atau deskripsi tugas.' },
+        { name: 'add_comment', desc: 'Menambahkan pembaruan progres atau catatan implementasi di tugas.' },
+        { name: 'manage_checklist', desc: 'Menambah, mencentang, atau merapikan item checklist saat fitur selesai.' },
+      ],
+      securityEyebrow: 'Model keamanan',
+      securityTitle: 'Dibangun untuk tim multi-tenant sungguhan',
+      securityPoints: [
+        {
+          title: 'OAuth 2.1 dengan PKCE (tanpa API key statis)',
+          body: 'Agen masuk melalui layar persetujuan browser resmi Tide dan menerima token OAuth terbatas yang memiliki masa berlaku.',
+        },
+        {
+          title: 'Mengikuti hak akses workspace Anda',
+          body: 'Setiap tool MCP memverifikasi keanggotaan dan peran workspace secara langsung. Klien atau non-anggota tidak bisa menembus batas tenant.',
+        },
+        {
+          title: 'Mematuhi tugas internal dan peran tamu',
+          body: 'Akun tamu tetap read-only dan tidak pernah melihat tugas internal, komentar privat, atau proyek milik klien lain.',
+        },
+        {
+          title: 'Tanpa infrastruktur tambahan',
+          body: 'Berjalan langsung di Tide pada /api/mcp melalui Streamable HTTP dengan discovery OAuth RFC 9728 bawaan.',
+        },
+      ],
+      bottomTitle: 'Berikan agen AI Anda pelacak proyek yang rapi.',
+      bottomCta: 'Mulai coba gratis',
+    },
+    comparePage: {
+      eyebrow: 'Perbandingan',
+      title: 'Kenapa studio kecil beralih ke Tide.',
+      subtitle:
+        'Aplikasi proyek berbayar per orang membuat tagihan membengkak setiap kali Anda menambah desainer, freelancer, atau klien. Tide menawarkan harga flat bulanan per workspace dengan kolaborasi klien bawaan.',
+      matrixTitle: 'Perbandingan fitur dan harga',
+      matrixSubtitle: 'Perbandingan paket berbayar awal yang dipublikasikan secara umum.',
+      capabilityHeader: 'Kemampuan',
+      rows: [
+        {
+          label: 'Model harga',
+          tide: `Flat (Rp ${(PRO.priceMonthlyIdr / 1000).toFixed(0)}rb atau Rp ${(STUDIO.priceMonthlyIdr / 1000).toFixed(0)}rb/bln)`,
+          linear: 'Per orang (~Rp 130rb+/org)',
+          asana: 'Per orang (~Rp 180rb+/org)',
+          clickup: 'Per orang (~Rp 115rb+/org)',
+          basecamp: 'Per orang (~Rp 245rb) / Rp 4,9jt flat',
+        },
+        {
+          label: 'Biaya tim 8 orang',
+          tide: `Rp ${(PRO.priceMonthlyIdr / 1000).toFixed(0)}rb s/d Rp ${(STUDIO.priceMonthlyIdr / 1000).toFixed(0)}rb/bln`,
+          linear: '~Rp 1,04 jt/bln',
+          asana: '~Rp 1,43 jt/bln',
+          clickup: '~Rp 910 rb/bln',
+          basecamp: '~Rp 1,95 jt/bln',
+        },
+        { label: 'Tamu klien gratis', tide: true, linear: false, asana: 'Terbatas', clickup: 'Terbatas', basecamp: true },
+        { label: 'Komentar internal vs. klien', tide: true, linear: false, asana: false, clickup: false, basecamp: true },
+        { label: 'Approval klien sekali klik', tide: true, linear: false, asana: 'Paket mahal', clickup: 'Add-on / setup', basecamp: false },
+        { label: 'Tautan bagikan read-only', tide: true, linear: false, asana: true, clickup: true, basecamp: false },
+        {
+          label: 'Board, List, Table, Kalender, Timeline',
+          tide: true,
+          linear: 'Board, List, Roadmap',
+          asana: true,
+          clickup: true,
+          basecamp: 'Kartu & daftar',
+        },
+        { label: 'ID tugas (mis. NP-12)', tide: true, linear: true, asana: false, clickup: 'Add-on berbayar', basecamp: false },
+        { label: 'Server MCP OAuth 2.1 bawaan', tide: true, linear: true, asana: 'Beta', clickup: false, basecamp: false },
+        { label: 'Panggilan proyek bawaan', tide: true, linear: false, asana: false, clickup: false, basecamp: false },
+      ],
+      yesLabel: 'Ya',
+      noLabel: 'Tidak',
+      fitTitle: 'Panduan memilih secara jujur',
+      tradeoffs: [
+        {
+          title: 'Pilih Linear jika…',
+          body: 'Anda adalah organisasi engineering murni yang fokus penuh pada otomasi PR GitHub, cycles, dan SLA tanpa kolaborasi klien eksternal.',
+        },
+        {
+          title: 'Pilih Asana atau ClickUp jika…',
+          body: 'Anda adalah perusahaan besar yang membutuhkan portofolio lintas departemen kompleks dan kustomisasi CRM tingkat enterprise.',
+        },
+        {
+          title: 'Pilih Tide jika…',
+          body: 'Anda adalah studio, agensi, atau tim produk gesit yang menginginkan tampilan cepat, portal klien bawaan, dan dukungan AI MCP dengan satu harga flat yang jelas.',
+        },
+      ],
+      bottomTitle: `Coba Tide gratis selama ${TRIAL_DAYS} hari, tanpa kartu kredit.`,
+      startTrial: 'Mulai coba gratis',
+      viewPricing: 'Lihat harga',
+    },
+    changelogPage: {
+      eyebrow: 'Pembaruan',
+      title: 'Yang baru di Tide',
+      subtitle: 'Pembaruan produk, penyempurnaan alur kerja, dan integrasi baru untuk studio dan tim kecil.',
+      releases: [
+        {
+          date: 'Desember 2026',
+          tag: 'Billing',
+          title: 'Harga flat per workspace lewat Polar dengan dukungan Rupiah (IDR)',
+          summary:
+            'Mengganti skema per seat dengan paket bulanan flat per workspace: Free (Rp 0), Pro (Rp 99.000/bulan flat hingga 8 anggota), dan Studio (Rp 249.000/bulan flat untuk anggota tanpa batas dan portal klien) melalui Polar.',
+          highlights: [
+            'Tidak ada lagi tagihan tak terduga saat mengundang atau mengeluarkan anggota tim',
+            'Upgrade Pro ke Studio instan dengan dialog konfirmasi jelas dan prorata langsung',
+            'Portal billing mandiri untuk kartu pembayaran, invoice, dan pembatalan',
+          ],
+        },
+        {
+          date: 'Desember 2026',
+          tag: 'UI',
+          title: 'Header proyek 2 tingkat yang lebih lega dan popover Filter ringkas',
+          summary:
+            'Merancang ulang header halaman proyek menjadi dua tingkat yang lapang dengan tab tampilan datar, lencana kode proyek, dan popover Filter ala Linear lengkap dengan chip filter aktif.',
+          highlights: [
+            'Ruang bernapas lebih baik antara identitas proyek dan toolbar tampilan',
+            'Filter aktif tetap terlihat sebagai chip yang bisa dihapus sekali klik meski popover ditutup',
+            'Pemotongan nama proyek panjang di sidebar lebih rapi dengan tooltip',
+          ],
+        },
+        {
+          date: 'Desember 2026',
+          tag: 'Produktivitas',
+          title: 'Kode tugas per proyek yang mudah disebut (NP-1, WEB-4)',
+          summary:
+            'Setiap proyek kini memiliki kode huruf kapital otomatis dan setiap tugas mendapat nomor berurutan sehingga tim maupun agen AI bisa merujuk tugas spesifik tanpa bingung.',
+          highlights: [
+            'Salin ID tugas sekali klik di Board, List, Table, Timeline, dan panel detail tugas',
+            'Pencarian instan berdasarkan ID tugas di pencarian global ⌘K dan filter proyek',
+            'Otomatis disertakan dalam respons tool MCP',
+          ],
+        },
+        {
+          date: 'Desember 2026',
+          tag: 'AI & Integrasi',
+          title: 'Server MCP Remote OAuth 2.1 bawaan',
+          summary:
+            'Hubungkan Claude, Gemini, Cursor, atau Antigravity langsung ke Tide melalui Streamable HTTP (/api/mcp) dengan login OAuth 2.1 standar dan 10 tool manajemen proyek.',
+          highlights: [
+            'Tanpa API key statis: login browser OAuth standar dengan PKCE dan layar izin',
+            'Impor massal rencana sprint, ubah status, kirim komentar, dan centang checklist',
+            'Mematuhi keanggotaan workspace, peran, dan batasan tamu pada setiap panggilan',
+          ],
+        },
+        {
+          date: 'Desember 2026',
+          tag: 'Tampilan',
+          title: 'Tampilan Timeline (Gantt)',
+          summary:
+            'Menambahkan tampilan proyek kelima di samping Board, List, Table, dan Kalender agar tim dapat memantau tanggal mulai, durasi, dan tenggat proyek multi-minggu.',
+          highlights: [
+            'Berbagi filter URL dan tampilan tersimpan yang sama dengan tampilan lainnya',
+            'Menyorot pekerjaan terlambat dan jadwal aktif dalam sekali lihat',
+          ],
+        },
+        {
+          date: 'November 2026',
+          tag: 'Klien',
+          title: 'Portal klien, approval, tautan read-only, dan Workload',
+          summary:
+            'Merilis alur kerja studio Tide: undang tamu klien gratis ke proyek pilihan, simpan komentar dan file secara internal hingga dibagikan, minta persetujuan sekali klik, dan pantau beban tim per minggu.',
+          highlights: [
+            'Komentar, file, dan tugas bersifat internal secara bawaan',
+            'Email klien dikirim atas nama studio Anda',
+            'Tautan bagikan read-only untuk stakeholder tanpa perlu akun',
+          ],
+        },
+      ],
+      bottomTitle: 'Siap mencoba versi terbaru Tide?',
+      bottomSubtitle: `Mulai coba gratis ${TRIAL_DAYS} hari tanpa kartu kredit.`,
+      bottomCta: 'Mulai coba gratis',
+    },
+  },
+};

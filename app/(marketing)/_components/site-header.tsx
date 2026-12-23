@@ -1,28 +1,36 @@
+'use client';
+
 import { Logo } from '@/components/brand/logo';
+import { LanguageToggle } from '@/components/language-toggle';
+import { useLocale } from '@/components/locale-provider';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
+import { MARKETING_COPY } from '@/lib/i18n/marketing';
 import Link from 'next/link';
 
-const NAV_LINKS = [
-  { href: '/features', label: 'Features' },
-  { href: '/mcp', label: 'MCP' },
-  { href: '/compare', label: 'Compare' },
-  { href: '/pricing', label: 'Pricing' },
-  { href: '/changelog', label: 'Changelog' },
-];
-
 export function SiteHeader() {
+  const { locale } = useLocale();
+  const t = MARKETING_COPY[locale].nav;
+
+  const navLinks = [
+    { href: '/features', label: t.features },
+    { href: '/mcp', label: t.mcp },
+    { href: '/compare', label: t.compare },
+    { href: '/pricing', label: t.pricing },
+    { href: '/changelog', label: t.changelog },
+  ];
+
   return (
     <header className='mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6'>
       <div className='flex items-center gap-6'>
         <Link
           href='/'
-          aria-label='Tide home'
+          aria-label={t.homeAria}
           className='rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring'>
           <Logo />
         </Link>
         <nav aria-label='Main' className='hidden items-center gap-1 md:flex'>
-          {NAV_LINKS.map((l) => (
+          {navLinks.map((l) => (
             <Button key={l.href} asChild variant='ghost' size='sm' className='text-muted-foreground hover:text-foreground'>
               <Link href={l.href}>{l.label}</Link>
             </Button>
@@ -31,14 +39,15 @@ export function SiteHeader() {
       </div>
       <div className='flex items-center gap-1 sm:gap-2'>
         <Button asChild variant='ghost' size='sm' className='sm:inline-flex md:hidden'>
-          <Link href='/pricing'>Pricing</Link>
+          <Link href='/pricing'>{t.pricing}</Link>
         </Button>
+        <LanguageToggle />
         <ThemeToggle />
         <Button asChild variant='ghost' size='sm'>
-          <Link href='/login'>Log in</Link>
+          <Link href='/login'>{t.login}</Link>
         </Button>
         <Button asChild size='sm'>
-          <Link href='/register'>Start free trial</Link>
+          <Link href='/register'>{t.startTrial}</Link>
         </Button>
       </div>
     </header>
