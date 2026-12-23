@@ -142,8 +142,9 @@ function UpgradeDialog({
             <DialogHeader>
               <DialogTitle>{UPGRADE_TITLES[reason]}</DialogTitle>
               <DialogDescription>
-                {details.name} is {usd(details.priceMonthly)} a month flat for the whole workspace, with no per-seat
-                fees.
+                {api.plan === 'pro' && targetPlan === 'studio'
+                  ? `Studio is ${usd(details.priceMonthly)} a month flat for the whole workspace. Switching from Pro immediately charges the prorated difference to your saved payment method.`
+                  : `${details.name} is ${usd(details.priceMonthly)} a month flat for the whole workspace, with no per-seat fees.`}
               </DialogDescription>
             </DialogHeader>
             <ul aria-label={`${details.name} includes`} className='space-y-2 text-sm'>

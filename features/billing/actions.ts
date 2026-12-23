@@ -69,11 +69,11 @@ export async function createCheckoutSession(workspaceSlug: string, targetPlan: P
       .where(eq(subscription.workspaceId, ws.id))
       .limit(1);
 
-    // Already paying for a different tier: switch product on the existing subscription.
+    // Already paying for a different tier: switch product and charge the prorated difference immediately.
     if (state.paid && existing?.polarSubscriptionId) {
       await polar.subscriptions.update(existing.polarSubscriptionId, {
         product_id: productId,
-        proration_behavior: 'prorate',
+        proration_behavior: 'invoice',
       });
       await db
         .update(subscription)

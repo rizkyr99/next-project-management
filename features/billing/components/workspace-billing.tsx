@@ -3,6 +3,14 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { createCheckoutSession, createPortalSession } from '@/features/billing/actions';
 import {
   formatBytes,
@@ -70,6 +78,7 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
     props;
   const [isPending, startTransition] = useTransition();
   const [pendingPlan, setPendingPlan] = useState<PaidPlanName | null>(null);
+  const [confirmPlan, setConfirmPlan] = useState<PaidPlanName | null>(null);
   const currentDetails = PLAN_DETAILS[plan];
   const free = PLAN_DETAILS.free;
 
@@ -77,7 +86,7 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
     startTransition(async () => {
       setPendingPlan(target ?? null);
       try {
-        // Redirects to Polar on success; otherwise it returns { error }.
+        // Redirects to Polar (or refreshes billing tab on plan switch); returns { error } otherwise.
         const result = await action();
         if (result && 'error' in result && result.error) toast.error(result.error, { position: 'top-center' });
       } catch (error) {
@@ -85,11 +94,17 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
         toast.error(fallback, { position: 'top-center' });
       } finally {
         setPendingPlan(null);
+        setConfirmPlan(null);
       }
     });
 
   const upgrade = (target: PaidPlanName) =>
     go(() => createCheckoutSession(workspaceSlug, target), 'Could not start checkout. Please try again.', target);
+  const onUpgradeClick = (target: PaidPlanName) => {
+    // Switching between paid tiers charges the saved card immediately, so confirm first.
+    if (isPaidPlan(plan)) setConfirmPlan(target);
+    else upgrade(target);
+  };
   const manage = () => go(() => createPortalSession(workspaceSlug), 'Could not open the billing portal. Please try again.');
 
   const upgradeTargets: PaidPlanName[] = plan === 'free' ? ['pro', 'studio'] : plan === 'pro' ? ['studio'] : [];
@@ -189,9 +204,13 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
                   {isOwner ? (
                     <Button
                       variant={featured ? 'default' : 'outline'}
-                      onClick={() => upgrade(target)}
+                      onClick={() => onUpgradeClick(target)}
                       disabled={isPending}>
-                      {isPending && pendingPlan === target ? 'Opening checkout…' : `Upgrade to ${details.name}`}
+                      {isPending && pendingPlan === target
+                        ? isPaidPlan(plan)
+                          ? 'Upgrading…'
+                          : 'Opening checkout…'
+                        : `Upgrade to ${details.name}`}
                     </Button>
                   ) : (
                     <p className='text-sm text-muted-foreground'>Only the workspace owner can upgrade.</p>
@@ -202,6 +221,32 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
           })}
         </div>
       )}
+
+      <Dialog open={confirmPlan !== null} onOpenChange={(open) => !open && !isPending && setConfirmPlan(null)}>
+        <DialogContent>
+          {confirmPlan && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Upgrade to {PLAN_DETAILS[confirmPlan].name}?</DialogTitle>
+                <DialogDescription>
+                  Your workspace will switch from {currentDetails.name} ({usd(currentDetails.priceMonthly)}/month) to{' '}
+                  {PLAN_DETAILS[confirmPlan].name} ({usd(PLAN_DETAILS[confirmPlan].priceMonthly)}/month flat). Polar
+                  will immediately charge the prorated difference for the rest of this billing cycle to your saved
+                  payment method.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button variant='outline' onClick={() => setConfirmPlan(null)} disabled={isPending}>
+                  Cancel
+                </Button>
+                <Button onClick={() => upgrade(confirmPlan)} disabled={isPending}>
+                  {isPending ? 'Upgrading…' : `Confirm upgrade to ${PLAN_DETAILS[confirmPlan].name}`}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

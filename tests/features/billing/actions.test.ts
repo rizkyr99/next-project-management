@@ -112,18 +112,18 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
     expect(polar.checkouts.create).not.toHaveBeenCalled();
   });
 
-  it('switches an existing paid Pro subscription to Studio in place with proration', async () => {
+  it('switches an existing paid Pro subscription to Studio in place with immediate invoice proration', async () => {
     vi.mocked(getWorkspacePlanState).mockResolvedValue({ plan: 'pro', paid: true, onTrial: false, trialEndsAt: null });
     db.select
       .mockReturnValueOnce(chain([ws]))
-      .mockReturnValueOnce(chain([{ polarCustomerId: 'cust_1', polarSubscriptionId: 'sub_1' }]));
+      .mockReturnValueOnce(chain([{ polarCustomerId: POLAR_CUST_ID, polarSubscriptionId: 'sub_1' }]));
     polar.subscriptions.update.mockResolvedValue({ id: 'sub_1' });
 
     await createCheckoutSession('northwind', 'studio');
 
     expect(polar.subscriptions.update).toHaveBeenCalledWith('sub_1', {
       product_id: 'prod_studio',
-      proration_behavior: 'prorate',
+      proration_behavior: 'invoice',
     });
     expect(polar.checkouts.create).not.toHaveBeenCalled();
     expect(redirect).toHaveBeenCalledWith('https://tide.test/workspaces/northwind/settings?tab=billing&upgraded=true');
