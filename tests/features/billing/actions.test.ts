@@ -26,6 +26,8 @@ const session = { user: { id: 'user-1', name: 'Alice', email: 'alice@example.com
 const EXPIRED = { error: 'Your session has expired. Log in again to continue.' };
 const ws = { id: 'ws-1', name: 'Northwind', slug: 'northwind' };
 
+const POLAR_CUST_ID = '11111111-1111-4111-8111-111111111111';
+
 beforeEach(() => {
   vi.resetAllMocks();
   delete process.env.NEXT_PUBLIC_APP_URL;
@@ -49,19 +51,38 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
   });
 
   it('creates a Polar checkout for Pro reusing the existing customer', async () => {
-    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ polarCustomerId: 'cust_1', polarSubscriptionId: null }]));
+    db.select
+      .mockReturnValueOnce(chain([ws]))
+      .mockReturnValueOnce(chain([{ polarCustomerId: POLAR_CUST_ID, polarSubscriptionId: null }]));
     polar.checkouts.create.mockResolvedValue({ url: 'https://checkout.polar.test/s' });
 
     await createCheckoutSession('northwind', 'pro');
 
     expect(polar.checkouts.create).toHaveBeenCalledWith({
       products: ['prod_pro'],
-      customer_id: 'cust_1',
+      customer_id: POLAR_CUST_ID,
       metadata: { workspaceId: 'ws-1', plan: 'pro' },
       success_url: 'https://tide.test/workspaces/northwind/settings?tab=billing&success=true',
       return_url: 'https://tide.test/workspaces/northwind/settings?tab=billing&canceled=true',
     });
     expect(redirect).toHaveBeenCalledWith('https://checkout.polar.test/s');
+  });
+
+  it('ignores legacy Stripe cus_ IDs and falls back to external_customer_id', async () => {
+    db.select
+      .mockReturnValueOnce(chain([ws]))
+      .mockReturnValueOnce(chain([{ polarCustomerId: 'cus_legacy123', polarSubscriptionId: null }]));
+    polar.checkouts.create.mockResolvedValue({ url: 'https://checkout.polar.test/legacy' });
+
+    await createCheckoutSession('northwind', 'pro');
+
+    expect(polar.checkouts.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        external_customer_id: 'ws-1',
+        customer_email: 'alice@example.com',
+      }),
+    );
+    expect(redirect).toHaveBeenCalledWith('https://checkout.polar.test/legacy');
   });
 
   it('passes external_customer_id for a first-time Studio checkout', async () => {
@@ -149,11 +170,11 @@ describe('createPortalSession', () => {
   });
 
   it('redirects to the Polar customer portal, returning to the workspace’s billing tab', async () => {
-    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ polarCustomerId: 'cust_1' }]));
+    db.select.mockReturnValueOnce(chain([ws])).mockReturnValueOnce(chain([{ polarCustomerId: POLAR_CUST_ID }]));
     polar.customerSessions.create.mockResolvedValue({ customer_portal_url: 'https://portal.polar.test/p' });
     await createPortalSession('northwind');
     expect(polar.customerSessions.create).toHaveBeenCalledWith({
-      customer_id: 'cust_1',
+      customer_id: POLAR_CUST_ID,
       return_url: 'https://tide.test/workspaces/northwind/settings?tab=billing',
     });
     expect(redirect).toHaveBeenCalledWith('https://portal.polar.test/p');

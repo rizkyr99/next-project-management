@@ -14,6 +14,9 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 const paidPlanSchema = z.enum(['pro', 'studio']).default('pro');
+const POLAR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isPolarCustomerId = (id: string | null | undefined): id is string =>
+  typeof id === 'string' && POLAR_UUID_RE.test(id);
 
 function getAppUrl(requestHeaders: Headers): string {
   if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
@@ -81,10 +84,11 @@ export async function createCheckoutSession(workspaceSlug: string, targetPlan: P
       return;
     }
 
+    const polarCustomerId = isPolarCustomerId(existing?.polarCustomerId) ? existing.polarCustomerId : null;
     const checkout = await polar.checkouts.create({
       products: [productId],
-      ...(existing?.polarCustomerId
-        ? { customer_id: existing.polarCustomerId }
+      ...(polarCustomerId
+        ? { customer_id: polarCustomerId }
         : {
             external_customer_id: ws.id,
             customer_email: session.user.email,
@@ -116,7 +120,7 @@ export async function createPortalSession(workspaceSlug: string) {
       .from(subscription)
       .where(eq(subscription.workspaceId, ws.id))
       .limit(1);
-    if (!sub?.polarCustomerId) {
+    if (!isPolarCustomerId(sub?.polarCustomerId)) {
       return { error: 'No billing account found' };
     }
 
