@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HELP_ARTICLES_BY_LOCALE } from '@/features/help/articles';
 import { formatPlanPrice, parseLocale } from '@/lib/i18n/locale';
 import { MARKETING_COPY } from '@/lib/i18n/marketing';
 import { PLAN_DETAILS } from '@/lib/plans';
@@ -35,5 +36,6 @@ describe('i18n locale helpers', () => {
     expect(id.comparePage.rows).toHaveLength(en.comparePage.rows.length);
     expect(id.comparePage.tradeoffs).toHaveLength(en.comparePage.tradeoffs.length);
     expect(id.changelogPage.releases).toHaveLength(en.changelogPage.releases.length);
+    expect(HELP_ARTICLES_BY_LOCALE.id.map((a) => a.slug)).toEqual(HELP_ARTICLES_BY_LOCALE.en.map((a) => a.slug));
   });
 });
