@@ -29,8 +29,12 @@ test('the landing page is public and prices come from the shared plans', async (
   await expect(page).toHaveURL(/\/register$/);
 });
 
-test('pricing, privacy and terms are public; robots, sitemap and icons resolve', async ({ page, request }) => {
+test('marketing, pricing, privacy and terms are public; robots, sitemap and icons resolve', async ({ page, request }) => {
   for (const [path, heading] of [
+    ['/features', 'Everything your studio needs to ship, in one calm workspace.'],
+    ['/mcp', 'Your AI agents, natively connected to Tide.'],
+    ['/compare', 'Why small studios switch to Tide.'],
+    ['/changelog', 'What’s new in Tide'],
     ['/pricing', 'Pricing'],
     ['/privacy', 'Privacy policy'],
     ['/terms', 'Terms of service'],

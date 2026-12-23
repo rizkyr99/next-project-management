@@ -118,7 +118,18 @@ export const REPORTING_ENDPOINTS = `csp="${SENTRY_REPORT_URI}"`;
  * making it dynamic makes every page dynamic. It's plain HTML with a link
  * home, so it still works without scripts.
  */
-export const STATIC_PAGES = new Set(['/', '/pricing', '/privacy', '/terms', '/forgot-password', '/create-workspace']);
+export const STATIC_PAGES = new Set([
+  '/',
+  '/features',
+  '/mcp',
+  '/compare',
+  '/changelog',
+  '/pricing',
+  '/privacy',
+  '/terms',
+  '/forgot-password',
+  '/create-workspace',
+]);
 
 /** Static at build time: the pages above, plus the help centre (E5: /help and /help/<slug>). */
 export function isStaticPage(pathname: string): boolean {

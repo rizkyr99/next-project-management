@@ -1,19 +1,20 @@
 import { Button } from '@/components/ui/button';
 import { PLAN_DETAILS, TRIAL_DAYS } from '@/lib/plans';
-import { CopyPlus, Link2, Mail, MessageSquareLock, Paperclip, Search } from 'lucide-react';
+import { ArrowRight, Bot, ChartGantt, CopyPlus, Hash, Link2, Mail, MessageSquareLock } from 'lucide-react';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import clientApproval from '@/public/marketing/client-approval.webp';
 import clientBoard from '@/public/marketing/client-board.webp';
 import overview from '@/public/marketing/overview.webp';
+import { CostCalculator } from './_components/cost-calculator';
 import { HeroShot } from './_components/hero-shot';
 import { PricingTable } from './_components/pricing-table';
 
 export const metadata: Metadata = {
   title: { absolute: 'Tide: project management for studios and agencies' },
   description:
-    'Run client projects without the email chains. One board for your team, and a place for each client to follow progress, comment and approve work. Clients join free.',
+    'Run client projects without the email chains. Flat monthly workspace pricing, five project views, built-in client approvals, and native OAuth 2.1 MCP for AI agents.',
   alternates: { canonical: '/' },
 };
 
@@ -25,32 +26,32 @@ const FEATURES = [
   {
     icon: MessageSquareLock,
     title: 'Internal until you share it',
-    body: 'Comments and files start internal. Share the ones meant for the client, one at a time, and keep the rest of the conversation in the team.',
+    body: 'Comments, files and internal tasks stay private to your team. Share the ones meant for the client, one at a time.',
+  },
+  {
+    icon: ChartGantt,
+    title: 'Five views for every project',
+    body: 'Switch seamlessly between Board, List, Table, Calendar and Timeline views while keeping your active filters and saved views.',
+  },
+  {
+    icon: Hash,
+    title: 'Task IDs and instant search',
+    body: 'Every task gets a clean identifier like NP-12 you can copy in one click and find instantly with ⌘K across workspaces.',
   },
   {
     icon: CopyPlus,
     title: 'Every job from a template',
-    body: 'Start a website build, a brand identity or a content calendar with its columns, tasks, checklists and dates in place, or save one of your own.',
+    body: 'Start a website build, brand identity or content calendar with columns, checklists and offset dates ready, or save your own.',
   },
   {
     icon: Link2,
     title: 'A link for everyone else',
-    body: 'Send a read-only link to the board for stakeholders who won’t sign in. Turn it off or replace it whenever you like.',
-  },
-  {
-    icon: Paperclip,
-    title: 'Files live with the work',
-    body: 'Attach briefs, assets and deliverables to the task they belong to, up to 100 MB each, and share them with the client when they’re ready.',
+    body: 'Send a read-only link to the board for stakeholders who will not sign in. Turn it off or replace it whenever you like.',
   },
   {
     icon: Mail,
-    title: 'Emails in your studio’s name',
-    body: 'Invites, approval requests and updates reach clients from “your studio via Tide”, written for someone outside your team.',
-  },
-  {
-    icon: Search,
-    title: 'Everything a team expects',
-    body: 'Board, list and table views, labels and checklists, @mentions, due-date reminders, search with ⌘K, an activity log, calls and dark mode.',
+    title: 'Calls, files and branded emails',
+    body: 'Launch quick project calls from the header, attach files up to 100 MB, and email clients in your studio’s own name.',
   },
 ];
 
@@ -87,21 +88,28 @@ export default function LandingPage() {
       {/* Hero: the promise, then the real board rising across the fold. */}
       <section aria-labelledby='hero-title' className='relative overflow-hidden'>
         <div className='mx-auto max-w-6xl px-4 pt-12 sm:px-6 sm:pt-20'>
+          <div className='mb-5 inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground'>
+            <span className='font-medium text-primary'>New</span>
+            <span>Flat workspace pricing + Built-in OAuth 2.1 MCP server</span>
+            <Link href='/changelog' className='font-medium text-foreground hover:underline'>
+              See updates
+            </Link>
+          </div>
           <h1
             id='hero-title'
             className='font-display max-w-[14ch] text-[clamp(2.6rem,6.4vw,5rem)] font-bold leading-[1.02] tracking-[-0.035em] text-balance'>
             Client work, without the email chains.
           </h1>
           <p className='mt-6 max-w-[58ch] text-lg leading-relaxed text-muted-foreground'>
-            Tide is where small studios and agencies run their projects: one board for your team, and a place
-            for each client to follow progress, comment and approve work. Your clients join free.
+            Tide is where small studios and agencies run their projects: five fast views for your team, a dedicated
+            place for each client to follow progress and approve work, and flat monthly pricing with no per-seat tax.
           </p>
           <div className='mt-8 flex flex-wrap items-center gap-3'>
             <Button asChild size='lg'>
               <Link href='/register'>Start your free trial</Link>
             </Button>
             <Button asChild size='lg' variant='outline'>
-              <Link href='/login'>Log in</Link>
+              <Link href='/features'>Explore features</Link>
             </Button>
           </div>
           <p className='mt-4 text-sm text-muted-foreground'>
@@ -157,9 +165,17 @@ export default function LandingPage() {
 
       {/* Everything else, as a plain list. */}
       <section aria-labelledby='features-title' className='mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28'>
-        <h2 id='features-title' className='font-display max-w-[20ch] text-3xl font-bold tracking-[-0.03em] sm:text-4xl'>
-          Built for the way studios work
-        </h2>
+        <div className='flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end'>
+          <h2 id='features-title' className='font-display max-w-[20ch] text-3xl font-bold tracking-[-0.03em] sm:text-4xl'>
+            Built for the way studios work
+          </h2>
+          <Button asChild variant='ghost' size='sm'>
+            <Link href='/features'>
+              See all features
+              <ArrowRight className='size-4' />
+            </Link>
+          </Button>
+        </div>
         <ul className='mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3'>
           {FEATURES.map(({ icon: Icon, title, body }) => (
             <li key={title} className='space-y-2'>
@@ -169,19 +185,55 @@ export default function LandingPage() {
             </li>
           ))}
         </ul>
+
+        {/* AI & MCP highlight card */}
+        <div className='mt-16 flex flex-col items-start justify-between gap-6 rounded-2xl border bg-mist p-6 sm:p-8 md:flex-row md:items-center'>
+          <div className='max-w-2xl space-y-2'>
+            <span className='inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary'>
+              <Bot className='size-4' aria-hidden />
+              Built-in OAuth 2.1 MCP server
+            </span>
+            <h3 className='font-display text-2xl font-bold tracking-tight'>
+              Manage projects directly from Claude, Gemini, Cursor or Antigravity
+            </h3>
+            <p className='text-sm leading-relaxed text-mist-foreground'>
+              Connect your AI agents to Tide with standard OAuth login and 10 scoped tools to create sprints, update
+              statuses, toggle checklists and comment on tasks like NP-12.
+            </p>
+          </div>
+          <Button asChild variant='outline' className='shrink-0 bg-background'>
+            <Link href='/mcp'>
+              Explore Tide MCP
+              <ArrowRight className='size-4' />
+            </Link>
+          </Button>
+        </div>
       </section>
 
       <section aria-labelledby='pricing-title' className='border-t'>
         <div className='mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28'>
-          <h2 id='pricing-title' className='font-display text-3xl font-bold tracking-[-0.03em] sm:text-4xl'>
-            Pricing
-          </h2>
-          <p className='mt-3 max-w-[60ch] text-muted-foreground'>
-            Start with {TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a flat
-            monthly plan from ${PRO.priceMonthly}/month with no per-seat fees.
-          </p>
+          <div className='flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end'>
+            <div>
+              <h2 id='pricing-title' className='font-display text-3xl font-bold tracking-[-0.03em] sm:text-4xl'>
+                Pricing
+              </h2>
+              <p className='mt-3 max-w-[60ch] text-muted-foreground'>
+                Start with {TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a
+                flat monthly plan from ${PRO.priceMonthly}/month with no per-seat fees.
+              </p>
+            </div>
+            <Button asChild variant='ghost' size='sm'>
+              <Link href='/compare'>
+                Compare with per-seat tools
+                <ArrowRight className='size-4' />
+              </Link>
+            </Button>
+          </div>
           <div className='mt-10'>
             <PricingTable />
+          </div>
+          <div className='mt-10'>
+            <CostCalculator compact />
           </div>
         </div>
       </section>

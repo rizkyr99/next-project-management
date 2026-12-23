@@ -13,7 +13,17 @@ const SENSITIVE_AUTH =
   /^\/api\/auth\/(sign-in|sign-up|forget-password|request-password-reset|reset-password|change-password|send-verification-email)(\/|$)/;
 
 /** Public marketing pages (app/(marketing)). */
-const MARKETING_PAGES = new Set(['/', '/pricing', '/privacy', '/terms', '/help']);
+const MARKETING_PAGES = new Set([
+  '/',
+  '/features',
+  '/mcp',
+  '/compare',
+  '/changelog',
+  '/pricing',
+  '/privacy',
+  '/terms',
+  '/help',
+]);
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
