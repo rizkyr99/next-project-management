@@ -69,10 +69,10 @@ test.describe('Tenant isolation', () => {
     const api = outsider.context.request;
     const opts = { timeout: 10000 };
     expect(
-      (await api.get(`/api/tasks/stream?projectId=${projectId}`, opts)).status(),
+      (await api.get(`/api/tasks/poll?projectId=${projectId}`, opts)).status(),
     ).toBe(404);
     expect(
-      (await api.get(`/api/call/stream?projectId=${projectId}`, opts)).status(),
+      (await api.get(`/api/call/poll?projectId=${projectId}`, opts)).status(),
     ).toBe(404);
     expect(
       (await api.post('/api/call/join', { data: { projectId }, ...opts })).status(),

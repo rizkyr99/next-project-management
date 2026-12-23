@@ -19,8 +19,8 @@ import { AuthzError, UnauthenticatedError, requireProjectAccess, requireSession 
 import { POST as join } from '@/app/api/call/join/route';
 import { POST as leave } from '@/app/api/call/leave/route';
 import { POST as signal } from '@/app/api/call/signal/route';
-import { GET as callStream } from '@/app/api/call/stream/route';
-import { GET as taskStream } from '@/app/api/tasks/stream/route';
+import { GET as callPoll } from '@/app/api/call/poll/route';
+import { GET as taskPoll } from '@/app/api/tasks/poll/route';
 
 const PROJECT = '00000000-0000-4000-8000-000000000001';
 const session = { user: { id: 'user-1', name: 'Alice' } };
@@ -135,13 +135,13 @@ describe('POST /api/call/signal', () => {
   });
 });
 
-describe('GET stream routes', () => {
+describe('GET poll routes', () => {
   const get = (path: string, projectId: string) =>
     new Request(`http://test${path}?projectId=${projectId}`);
 
   it.each([
-    ['/api/call/stream', callStream],
-    ['/api/tasks/stream', taskStream],
+    ['/api/call/poll', callPoll],
+    ['/api/tasks/poll', taskPoll],
   ])('%s returns 404 for a project in another workspace', async (path, handler) => {
     vi.mocked(requireProjectAccess).mockRejectedValue(new AuthzError());
     const res = await handler(get(path, PROJECT));
@@ -150,8 +150,8 @@ describe('GET stream routes', () => {
   });
 
   it.each([
-    ['/api/call/stream', callStream],
-    ['/api/tasks/stream', taskStream],
+    ['/api/call/poll', callPoll],
+    ['/api/tasks/poll', taskPoll],
   ])('%s returns 400 for a missing or malformed projectId', async (path, handler) => {
     expect((await handler(new Request(`http://test${path}`))).status).toBe(400);
     expect((await handler(get(path, 'nope'))).status).toBe(400);

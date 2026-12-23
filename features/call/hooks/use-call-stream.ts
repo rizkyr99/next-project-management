@@ -2,6 +2,7 @@
 
 import SimplePeer from 'simple-peer';
 import { useEffect, useRef } from 'react';
+import { startPolling } from '@/lib/polling';
 
 export interface Participant {
   userId: string;
@@ -19,34 +20,62 @@ interface UseCallStreamOptions {
   onRemoved: () => void;
 }
 
+/** In the call: fast, for signaling and the heartbeat. Watching: who is in it. */
+const IN_CALL_MS = 1_500;
+const WATCHING_MS = 10_000;
+
+type PollResponse = {
+  participants: Participant[];
+  signals: { fromUserId: string; signalType: string; payload: unknown }[];
+};
+
+/**
+ * Polls /api/call/poll. While watching, it pauses in a hidden tab. In the
+ * call it keeps going, so the heartbeat holds your place and signals arrive.
+ */
 export function useCallStream({ projectId, inCall, onParticipants, onSignal, onRemoved }: UseCallStreamOptions) {
-  // Latest handlers without reopening the stream each time they change.
+  // Latest handlers without restarting polling each time they change.
   const handlers = useRef({ onParticipants, onSignal, onRemoved });
   useEffect(() => {
     handlers.current = { onParticipants, onSignal, onRemoved };
   });
 
   useEffect(() => {
-    const es = new EventSource(`/api/call/stream?projectId=${projectId}${inCall ? '&inCall=1' : ''}`);
+    const url = `/api/call/poll?projectId=${projectId}${inCall ? '&inCall=1' : ''}`;
+    // Participants are passed on when they change, and always on the first poll.
+    let lastParticipants: string | null = null;
+    let stop = () => {};
 
-    es.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data);
-        if (msg.type === 'participants') {
-          handlers.current.onParticipants(msg.data);
-        } else if (msg.type === 'signal') {
-          const { fromUserId, payload } = msg.data;
-          const signalData = typeof payload === 'string' ? JSON.parse(payload) : payload;
-          handlers.current.onSignal(fromUserId, signalData);
-        } else if (msg.type === 'removed') {
-          es.close();
-          handlers.current.onRemoved();
+    stop = startPolling({
+      intervalMs: inCall ? IN_CALL_MS : WATCHING_MS,
+      runWhileHidden: inCall,
+      poll: async (signal) => {
+        const res = await fetch(url, { signal, cache: 'no-store' });
+        if (res.status === 404) {
+          stop();
+          if (inCall) handlers.current.onRemoved();
+          return;
         }
-      } catch {
-        // ignore malformed messages
-      }
-    };
+        if (!res.ok) return false;
+        const msg = (await res.json()) as PollResponse;
 
-    return () => es.close();
+        for (const sig of msg.signals) {
+          try {
+            const data = typeof sig.payload === 'string' ? JSON.parse(sig.payload) : sig.payload;
+            handlers.current.onSignal(sig.fromUserId, data);
+          } catch {
+            // ignore a malformed signal
+          }
+        }
+
+        const json = JSON.stringify(msg.participants);
+        if (json !== lastParticipants) {
+          lastParticipants = json;
+          handlers.current.onParticipants(msg.participants);
+        }
+      },
+    });
+
+    return () => stop();
   }, [projectId, inCall]);
 }
