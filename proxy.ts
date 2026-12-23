@@ -78,7 +78,11 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isAuthPage && session) {
-    const target = safeCallbackPath(request.nextUrl.searchParams.get('callbackURL'));
+    const sp = request.nextUrl.searchParams;
+    if (pathname.startsWith('/login') && sp.get('client_id') && sp.get('response_type') === 'code') {
+      return NextResponse.redirect(new URL(`/api/auth/mcp/authorize${request.nextUrl.search}`, request.url));
+    }
+    const target = safeCallbackPath(sp.get('callbackURL'));
     return NextResponse.redirect(new URL(target, request.url));
   }
 
