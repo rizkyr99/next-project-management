@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { CalendarDays, Kanban, List, Table } from 'lucide-react';
+import { CalendarDays, ChartGantt, Kanban, List, Table } from 'lucide-react';
 import { ProBadge, useUpgrade } from '@/features/billing/components/upgrade';
 import { useSearchParams } from 'next/navigation';
 import { parseView, setView, type View } from '../view';
@@ -11,6 +11,7 @@ const views: { id: View; label: string; icon: typeof Kanban }[] = [
   { id: 'list', label: 'List', icon: List },
   { id: 'table', label: 'Table', icon: Table },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'timeline', label: 'Timeline', icon: ChartGantt },
 ];
 
 export function ViewSwitcher() {
