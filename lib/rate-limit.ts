@@ -77,10 +77,10 @@ function redisCredentials() {
 }
 
 function keyPrefix() {
-  // Only Vercel sets VERCEL_ENV (production | preview | development). Don't
-  // fall back to NODE_ENV: a local `next start` runs with NODE_ENV=production
-  // and must not spend production's quotas.
-  const env = process.env.VERCEL_ENV?.trim() || 'local';
+  // Vercel sets VERCEL_ENV (production | preview | development); a VPS sets
+  // APP_ENV. Don't fall back to NODE_ENV: a local `next start` runs with
+  // NODE_ENV=production and must not spend production's quotas.
+  const env = process.env.VERCEL_ENV?.trim() || process.env.APP_ENV?.trim() || 'local';
   return `tide:${env}:rl`;
 }
 
