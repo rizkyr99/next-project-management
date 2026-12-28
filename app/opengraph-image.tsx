@@ -26,7 +26,7 @@ export default function OpengraphImage() {
             {SITE_NAME.toLowerCase()}
           </div>
           <div style={{ fontSize: 28, fontWeight: 500, color: '#a1a1aa' }}>
-            by {STUDIO_NAME}
+            {`by ${STUDIO_NAME}`}
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
