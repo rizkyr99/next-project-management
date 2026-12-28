@@ -40,6 +40,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // A self-contained server (.next/standalone) for the Docker image used on a
+  // VPS. Vercel ignores it.
+  output: 'standalone',
   async headers() {
     return [
       {

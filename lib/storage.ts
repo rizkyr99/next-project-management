@@ -10,8 +10,9 @@ import path from 'node:path';
  *
  * - With BLOB_READ_WRITE_TOKEN: a **private** Vercel Blob store. Nothing is
  *   reachable by URL; files are only read here, by the server.
- * - Without it, outside Vercel deployments (local dev, CI): a folder on disk,
- *   so uploads work and are tested end to end without a store.
+ * - Without it, outside Vercel deployments (local dev, CI, a VPS): a folder
+ *   on disk, .data/uploads. On a VPS that folder is a persistent volume
+ *   (compose.yaml); in dev it lets uploads be tested end to end.
  * - Without it on Vercel: uploads are off (`storageAvailable()` is false).
  *
  * Browsers never see a storage key; they load files from /api/files/[id],
