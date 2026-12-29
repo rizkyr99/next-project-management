@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { chain } from '../helpers/db-mock';
 
-const { mockSelect, mockInsert, mockUpdate, mockDelete, mockGetMcpSession, mockRateLimit } =
+const { mockSelect, mockInsert, mockUpdate, mockDelete, mockBatch, mockGetMcpSession, mockRateLimit } =
   vi.hoisted(() => ({
     mockSelect: vi.fn(),
+    mockBatch: vi.fn(),
     mockInsert: vi.fn(),
     mockUpdate: vi.fn(),
     mockDelete: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock('@/db/drizzle', () => ({
     insert: mockInsert,
     update: mockUpdate,
     delete: mockDelete,
+    batch: mockBatch,
   },
 }));
 
@@ -167,7 +169,7 @@ describe('MCP route authentication & HTTP semantics', () => {
 });
 
 describe('MCP protocol tool discovery & execution', () => {
-  it('handles initialize and lists all 12 Tide tools', async () => {
+  it('handles initialize and lists all 18 Tide tools', async () => {
     mockSelect.mockReturnValueOnce(chain([validUser]));
     const initRes = await POST(
       mcpPostRequest(
@@ -201,13 +203,19 @@ describe('MCP protocol tool discovery & execution', () => {
     expect(names).toEqual([
       'add_comment',
       'bulk_create_tasks',
+      'complete_task',
+      'create_project',
       'create_task',
+      'delete_task',
       'get_project',
       'get_task',
+      'list_activity',
+      'list_members',
       'list_projects',
       'list_tasks',
       'list_workspaces',
       'manage_checklist',
+      'manage_labels',
       'my_tasks',
       'search',
       'update_task',
@@ -497,5 +505,192 @@ describe('search', () => {
     mockSelect.mockReturnValueOnce(chain([validUser]));
     const result = await callTool('search', { query: 'f' });
     expect(result.isError).toBe(true);
+  });
+});
+
+describe('task lifecycle tools', () => {
+  beforeEach(() => {
+    mockInsert.mockReturnValue(chain([]));
+    mockUpdate.mockReturnValue(chain([]));
+    mockDelete.mockReturnValue(chain([]));
+  });
+
+  const columns = [
+    { id: 'st-1', name: 'To Do', isDefault: true },
+    { id: 'st-2', name: 'In Progress', isDefault: false },
+    { id: 'st-3', name: 'Done', isDefault: false },
+  ];
+
+  it('complete_task moves a task found by identifier into the last column', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([{ taskId: '11111111-1111-4111-8111-111111111111', workspaceSlug: 'acme' }]))
+      .mockReturnValueOnce(chain([taskAccessRow()]))
+      .mockReturnValueOnce(chain(columns))
+      .mockReturnValueOnce(chain([{ maxOrder: 4 }]));
+
+    const result = await callTool('complete_task', { identifier: 'NP-12' });
+    expect(result.isError).toBe(false);
+    expect(result.json()).toEqual({ identifier: 'NP-12', changed: true, status: { id: 'st-3', name: 'Done' } });
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('complete_task leaves a task that is already done alone', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([taskAccessRow({ statusId: 'st-3' })]))
+      .mockReturnValueOnce(chain(columns));
+
+    const result = await callTool('complete_task', { taskId: '11111111-1111-4111-8111-111111111111' });
+    expect(result.json()).toMatchObject({ changed: false });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('complete_task with reopen moves a done task to the default column', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([taskAccessRow({ statusId: 'st-3' })]))
+      .mockReturnValueOnce(chain(columns))
+      .mockReturnValueOnce(chain([{ maxOrder: null }]));
+
+    const result = await callTool('complete_task', { taskId: '11111111-1111-4111-8111-111111111111', reopen: true });
+    expect(result.json()).toMatchObject({ changed: true, status: { id: 'st-1', name: 'To Do' } });
+  });
+
+  it("delete_task refuses a client guest", async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([taskAccessRow({ role: 'guest', shared: 'proj-1' })]));
+
+    const result = await callTool('delete_task', { taskId: '11111111-1111-4111-8111-111111111111' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe('Not found or insufficient permissions.');
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('delete_task deletes and records the activity', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser])).mockReturnValueOnce(chain([taskAccessRow()]));
+
+    const result = await callTool('delete_task', { taskId: '11111111-1111-4111-8111-111111111111' });
+    expect(result.json()).toEqual({ deleted: true, identifier: 'NP-12', title: 'Fix footer' });
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("update_task rejects a label from another workspace before writing", async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([taskAccessRow()]))
+      .mockReturnValueOnce(chain([])); // label lookup finds nothing in this workspace
+
+    const result = await callTool('update_task', {
+      taskId: '11111111-1111-4111-8111-111111111111',
+      labelIds: ['22222222-2222-4222-8222-222222222222'],
+    });
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe('Unknown label for this workspace.');
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+});
+
+describe('workspace tools', () => {
+  beforeEach(() => {
+    mockInsert.mockReturnValue(chain([]));
+    mockDelete.mockReturnValue(chain([]));
+  });
+
+  const wsRow = (role = 'member') => ({ id: 'ws-1', slug: 'acme', name: 'Acme', role });
+
+  it('manage_labels delete needs an owner or admin', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([{ workspaceId: 'ws-1' }]))
+      .mockReturnValueOnce(chain([wsRow('member')]));
+
+    const result = await callTool('manage_labels', {
+      action: 'delete',
+      labelId: '22222222-2222-4222-8222-222222222222',
+    });
+    expect(result.isError).toBe(true);
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('manage_labels create stops at the workspace limit', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([wsRow()]))
+      .mockReturnValueOnce(chain([{ n: 50 }]));
+
+    const result = await callTool('manage_labels', { action: 'create', workspaceSlug: 'acme', name: 'Bug' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('up to 50 labels');
+  });
+
+  it('list_activity needs a scope', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser]));
+    const result = await callTool('list_activity', {});
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('Provide a task');
+  });
+
+  it('list_activity pages with nextCursor', async () => {
+    const entry = (i: number) => ({
+      id: `a-${i}`,
+      action: 'task.created',
+      metadata: { taskTitle: `T${i}` },
+      createdAt: new Date(`2026-12-2${9 - i}T10:00:00Z`),
+      taskId: null,
+      projectId: 'proj-1',
+      actorId: 'user-1',
+      actorName: 'Rizky',
+    });
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([wsRow()]))
+      .mockReturnValueOnce(chain([entry(0), entry(1), entry(2)]));
+
+    const body = (await callTool('list_activity', { workspaceSlug: 'acme', limit: 2 })).json();
+    expect(body.count).toBe(2);
+    expect(body.nextCursor).toBe('2026-12-28T10:00:00.000Z');
+  });
+
+  it("create_project refuses a client guest", async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser])).mockReturnValueOnce(chain([wsRow('guest')]));
+    const result = await callTool('create_project', { workspaceSlug: 'acme', name: 'Website' });
+    expect(result.isError).toBe(true);
+    expect(mockBatch).not.toHaveBeenCalled();
+  });
+
+  it('create_project writes the project and its columns in one batch', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([wsRow()]))
+      .mockReturnValueOnce(chain([{ key: 'WEB' }])); // existing keys
+    mockBatch.mockResolvedValueOnce([
+      [{ id: 'proj-new', name: 'Website', key: 'WE', description: null }],
+      [{ id: 'st-1', name: 'To Do', order: 1 }],
+    ]);
+
+    const result = await callTool('create_project', { workspaceSlug: 'acme', name: 'Website' });
+    expect(result.isError).toBe(false);
+    expect(result.json().project).toMatchObject({ id: 'proj-new', name: 'Website' });
+    expect(mockBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('list_members lists the projects shared with each guest', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([wsRow('owner')]))
+      .mockReturnValueOnce(
+        chain([
+          { userId: 'user-1', name: 'Rizky', email: 'r@example.com', role: 'owner', joinedAt: new Date() },
+          { userId: 'guest-1', name: 'Client', email: 'c@example.com', role: 'guest', joinedAt: new Date() },
+        ]),
+      )
+      .mockReturnValueOnce(chain([{ userId: 'guest-1', projectId: 'proj-1', projectName: 'Website' }]));
+
+    const body = (await callTool('list_members', { workspaceSlug: 'acme' })).json();
+    expect(body.members[0].sharedProjects).toBeUndefined();
+    expect(body.members[1].sharedProjects).toEqual([{ id: 'proj-1', name: 'Website' }]);
   });
 });
