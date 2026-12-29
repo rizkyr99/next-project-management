@@ -34,11 +34,67 @@ describe('trials (E2)', () => {
     expect(planState(null, inDays(3), NOW)).toEqual({
       plan: 'studio',
       paid: false,
+      overridden: false,
+      overrideEndsAt: null,
+      overrideNote: null,
       onTrial: true,
       trialEndsAt: inDays(3),
     });
-    expect(planState(null, inDays(-1), NOW)).toMatchObject({ plan: 'free', onTrial: false });
-    expect(planState(null, null, NOW)).toMatchObject({ plan: 'free', onTrial: false });
+    expect(planState(null, inDays(-1), NOW)).toMatchObject({ plan: 'free', onTrial: false, overridden: false });
+    expect(planState(null, null, NOW)).toMatchObject({ plan: 'free', onTrial: false, overridden: false });
+  });
+
+  it('honours permanent and time-limited admin plan overrides', () => {
+    expect(
+      planState(null, inDays(3), NOW, { plan: 'studio', endsAt: null, note: 'Internal workspace' }),
+    ).toEqual({
+      plan: 'studio',
+      paid: false,
+      overridden: true,
+      overrideEndsAt: null,
+      overrideNote: 'Internal workspace',
+      onTrial: false,
+      trialEndsAt: inDays(3),
+    });
+
+    expect(
+      planState(null, null, NOW, { plan: 'pro', endsAt: inDays(30), note: 'Partner comp' }),
+    ).toMatchObject({
+      plan: 'pro',
+      paid: false,
+      overridden: true,
+      overrideEndsAt: inDays(30),
+      overrideNote: 'Partner comp',
+      onTrial: false,
+    });
+
+    // Expired override falls back to active trial or Free.
+    expect(
+      planState(null, inDays(5), NOW, { plan: 'pro', endsAt: inDays(-1), note: 'Expired' }),
+    ).toMatchObject({
+      plan: 'studio',
+      paid: false,
+      overridden: false,
+      overrideEndsAt: null,
+      overrideNote: null,
+      onTrial: true,
+    });
+    expect(
+      planState(null, inDays(-2), NOW, { plan: 'studio', endsAt: inDays(-1) }),
+    ).toMatchObject({
+      plan: 'free',
+      paid: false,
+      overridden: false,
+      onTrial: false,
+    });
+
+    // When both paid and overridden exist, the higher tier wins.
+    expect(
+      planState({ status: 'active', plan: 'pro' }, null, NOW, { plan: 'studio', endsAt: null }),
+    ).toMatchObject({ plan: 'studio', paid: true, overridden: true });
+    expect(
+      planState({ status: 'active', plan: 'studio' }, null, NOW, { plan: 'pro', endsAt: null }),
+    ).toMatchObject({ plan: 'studio', paid: true, overridden: false });
   });
 
   it('counts paying as Pro or Studio, and not as a trial', () => {

@@ -9,6 +9,7 @@ import {
   PLAN_DETAILS,
   PLAN_GATE_MESSAGES,
   planAllows,
+  planRank,
   type PlanFeature,
   type PlanName,
 } from './plans';
@@ -24,25 +25,66 @@ import { polar } from './polar';
 /** Statuses in which a paid plan's features stay on (a failed payment gets Polar's retry window). */
 const PAID_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
+export interface PlanOverrideInput {
+  plan: string | null;
+  endsAt: Date | null;
+  note?: string | null;
+}
+
 export interface PlanState {
   plan: PlanName;
   /** Paying for Pro or Studio through Polar. */
   paid: boolean;
-  /** On the in-app Studio trial (and not paying). */
+  /** Granted by an admin override (internal workspace, partner, comp). */
+  overridden: boolean;
+  overrideEndsAt: Date | null;
+  overrideNote: string | null;
+  /** On the in-app Studio trial (and not paying or overridden). */
   onTrial: boolean;
   trialEndsAt: Date | null;
 }
 
-/** Paid plan when subscribed, Studio while an unexpired trial lasts; otherwise Free. */
+/**
+ * Paid plan when subscribed, admin override when set & unexpired (taking the
+ * higher tier if both apply), Studio while an unexpired trial lasts; otherwise Free.
+ */
 export function planState(
   sub: { status: string | null; plan: string | null } | null,
   trialEndsAt: Date | null,
   now = new Date(),
+  override: PlanOverrideInput | null = null,
 ): PlanState {
   const paid = Boolean(sub?.status && PAID_STATUSES.has(sub.status) && isPaidPlan(sub.plan));
-  const onTrial = !paid && trialEndsAt !== null && trialEndsAt > now;
-  const plan: PlanName = paid && isPaidPlan(sub?.plan) ? sub.plan : onTrial ? 'studio' : 'free';
-  return { plan, paid, onTrial, trialEndsAt };
+  const paidPlan = paid && isPaidPlan(sub?.plan) ? sub.plan : null;
+
+  const overrideActive = Boolean(
+    override && isPaidPlan(override.plan) && (override.endsAt === null || override.endsAt > now),
+  );
+  const overridePlan = overrideActive && isPaidPlan(override?.plan) ? override.plan : null;
+
+  let plan: PlanName;
+  let overridden = false;
+  if (overridePlan && (!paidPlan || planRank(overridePlan) >= planRank(paidPlan))) {
+    plan = overridePlan;
+    overridden = true;
+  } else if (paidPlan) {
+    plan = paidPlan;
+  } else if (trialEndsAt !== null && trialEndsAt > now) {
+    plan = 'studio';
+  } else {
+    plan = 'free';
+  }
+
+  const onTrial = !paid && !overridden && trialEndsAt !== null && trialEndsAt > now;
+  return {
+    plan,
+    paid,
+    overridden,
+    overrideEndsAt: overridden ? (override?.endsAt ?? null) : null,
+    overrideNote: overridden ? (override?.note ?? null) : null,
+    onTrial,
+    trialEndsAt,
+  };
 }
 
 export async function getWorkspaceSubscription(workspaceId: string) {
@@ -52,12 +94,24 @@ export async function getWorkspaceSubscription(workspaceId: string) {
 
 export async function getWorkspacePlanState(workspaceId: string): Promise<PlanState> {
   const [row] = await db
-    .select({ status: subscription.status, plan: subscription.plan, trialEndsAt: workspace.trialEndsAt })
+    .select({
+      status: subscription.status,
+      plan: subscription.plan,
+      trialEndsAt: workspace.trialEndsAt,
+      planOverride: workspace.planOverride,
+      planOverrideEndsAt: workspace.planOverrideEndsAt,
+      planOverrideNote: workspace.planOverrideNote,
+    })
     .from(workspace)
     .leftJoin(subscription, eq(subscription.workspaceId, workspace.id))
     .where(eq(workspace.id, workspaceId))
     .limit(1);
-  return planState(row ?? null, row?.trialEndsAt ?? null);
+  return planState(
+    row ?? null,
+    row?.trialEndsAt ?? null,
+    new Date(),
+    row ? { plan: row.planOverride ?? null, endsAt: row.planOverrideEndsAt ?? null, note: row.planOverrideNote ?? null } : null,
+  );
 }
 
 export async function getWorkspacePlan(workspaceId: string): Promise<PlanName> {
@@ -84,6 +138,9 @@ export async function planSummaryBySlug(slug: string): Promise<(PlanState & { te
       status: subscription.status,
       plan: subscription.plan,
       trialEndsAt: workspace.trialEndsAt,
+      planOverride: workspace.planOverride,
+      planOverrideEndsAt: workspace.planOverrideEndsAt,
+      planOverrideNote: workspace.planOverrideNote,
       teamMembers: sql<number>`(select count(*)::int from ${member} m where m.workspace_id = ${workspace.id} and m.role <> 'guest')`,
     })
     .from(workspace)
@@ -91,7 +148,14 @@ export async function planSummaryBySlug(slug: string): Promise<(PlanState & { te
     .where(eq(workspace.slug, slug))
     .limit(1);
   if (!row) return null;
-  return { ...planState(row, row.trialEndsAt), teamMembers: row.teamMembers };
+  return {
+    ...planState(row, row.trialEndsAt, new Date(), {
+      plan: row.planOverride ?? null,
+      endsAt: row.planOverrideEndsAt ?? null,
+      note: row.planOverrideNote ?? null,
+    }),
+    teamMembers: row.teamMembers,
+  };
 }
 
 /**

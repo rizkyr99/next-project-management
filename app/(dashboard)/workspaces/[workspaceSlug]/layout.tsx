@@ -7,6 +7,7 @@ import { VerifyEmailBanner } from '@/features/account/components/verify-email-ba
 import { db } from '@/db/drizzle';
 import { member, project, projectGuest, workspace, projectFavorite } from '@/db/schema';
 import { getSession } from '@/lib/auth-session';
+import { isAdminUser } from '@/lib/admin';
 import { getActiveWorkspace } from '@/lib/workspace-context';
 import { and, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
@@ -113,6 +114,7 @@ export default async function WorkspaceLayout({
         <Header
           role={activeWorkspace.role}
           projects={workspaceProjects.filter((p) => !p.archivedAt).map((p) => ({ id: p.id, name: p.name }))}
+          isAdmin={isAdminUser(session.user)}
         />
         {!session.user.emailVerified && <VerifyEmailBanner email={session.user.email} />}
         <main className='flex-1'>{children}</main>

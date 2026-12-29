@@ -5,7 +5,7 @@ import { AuthzError, requireSession, runAction } from '@/lib/authz';
 import { db } from '@/db/drizzle';
 import { member, subscription, workspace } from '@/db/schema';
 import { PLAN_DETAILS, type PaidPlanName } from '@/lib/plans';
-import { getProductIdForPlan, polar } from '@/lib/polar';
+import { getProductIdForPlan, isPolarCustomerId, polar } from '@/lib/polar';
 import { getWorkspacePlanState } from '@/lib/subscription';
 import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
@@ -14,9 +14,6 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 const paidPlanSchema = z.enum(['pro', 'studio']).default('pro');
-const POLAR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isPolarCustomerId = (id: string | null | undefined): id is string =>
-  typeof id === 'string' && POLAR_UUID_RE.test(id);
 
 function getAppUrl(requestHeaders: Headers): string {
   if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
@@ -52,7 +49,7 @@ export async function createCheckoutSession(workspaceSlug: string, targetPlan: P
     const requestHeaders = await headers();
     const { session, workspace: ws } = await requireOwner(workspaceSlug);
     const state = await getWorkspacePlanState(ws.id);
-    if (state.paid && state.plan === plan) {
+    if ((state.paid || state.overridden) && state.plan === plan) {
       return { error: `This workspace is already on ${PLAN_DETAILS[plan].name}.` };
     }
 

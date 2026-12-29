@@ -204,6 +204,13 @@
       "when": 1798048979207,
       "tag": "0028_polar_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798536571026,
+      "tag": "0029_admin_dashboard",
+      "breakpoints": true
     }
   ]
 }

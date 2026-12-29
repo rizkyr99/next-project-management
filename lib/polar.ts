@@ -22,6 +22,13 @@ export const PLANS = {
 
 export type { PaidPlanName, PlanName };
 
+const POLAR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** True when an ID is a valid Polar UUID (ignores legacy Stripe IDs or non-Polar placeholders). */
+export function isPolarCustomerId(id: string | null | undefined): id is string {
+  return typeof id === 'string' && POLAR_UUID_RE.test(id);
+}
+
 export function getProductIdForPlan(plan: PaidPlanName): string {
   if (plan === 'studio') return (process.env.POLAR_STUDIO_PRODUCT_ID ?? PLANS.studio.productId).trim();
   return (process.env.POLAR_PRO_PRODUCT_ID ?? PLANS.pro.productId).trim();

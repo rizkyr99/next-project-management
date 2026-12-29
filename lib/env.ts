@@ -57,6 +57,11 @@ export const serverEnvSchema = z.object({
   // still saved (the feedback table), just not emailed.
   FEEDBACK_EMAIL: z.email('must be an email address').optional(),
 
+  // Optional. Comma-separated email addresses allowed to access the internal
+  // /admin console (must also have a verified email). When unset, /admin is
+  // inaccessible to everyone.
+  ADMIN_EMAILS: z.string().trim().optional(),
+
   // Optional. Secret for /api/cron/daily (Vercel Cron sends it as a Bearer
   // token). Without it the cron route refuses every call.
   CRON_SECRET: z.string().trim().min(16, 'must be at least 16 characters').optional(),

@@ -13,6 +13,8 @@ vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: vi.fn() } } }));
 vi.mock('@/lib/polar', () => ({
   polar,
   getProductIdForPlan: (plan: 'pro' | 'studio') => (plan === 'studio' ? 'prod_studio' : 'prod_pro'),
+  isPolarCustomerId: (id: string | null | undefined) =>
+    typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id),
 }));
 vi.mock('@/lib/subscription', () => ({ getWorkspacePlanState: vi.fn() }));
 
@@ -33,7 +35,15 @@ beforeEach(() => {
   delete process.env.NEXT_PUBLIC_APP_URL;
   vi.mocked(headers).mockResolvedValue(new Headers({ host: 'tide.test', 'x-forwarded-proto': 'https' }) as never);
   vi.mocked(auth.api.getSession).mockResolvedValue(session as never);
-  vi.mocked(getWorkspacePlanState).mockResolvedValue({ plan: 'free', paid: false, onTrial: false, trialEndsAt: null });
+  vi.mocked(getWorkspacePlanState).mockResolvedValue({
+    plan: 'free',
+    paid: false,
+    overridden: false,
+    overrideEndsAt: null,
+    overrideNote: null,
+    onTrial: false,
+    trialEndsAt: null,
+  });
   db.update.mockReturnValue(chain(undefined));
 });
 
@@ -107,13 +117,44 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
 
   it('says so when the workspace is already on the requested paid plan', async () => {
     db.select.mockReturnValueOnce(chain([ws]));
-    vi.mocked(getWorkspacePlanState).mockResolvedValue({ plan: 'pro', paid: true, onTrial: false, trialEndsAt: null });
+    vi.mocked(getWorkspacePlanState).mockResolvedValue({
+      plan: 'pro',
+      paid: true,
+      overridden: false,
+      overrideEndsAt: null,
+      overrideNote: null,
+      onTrial: false,
+      trialEndsAt: null,
+    });
     expect(await createCheckoutSession('northwind', 'pro')).toEqual({ error: 'This workspace is already on Pro.' });
     expect(polar.checkouts.create).not.toHaveBeenCalled();
   });
 
+  it('prevents duplicate checkout when comped on the requested plan', async () => {
+    db.select.mockReturnValueOnce(chain([ws]));
+    vi.mocked(getWorkspacePlanState).mockResolvedValue({
+      plan: 'studio',
+      paid: false,
+      overridden: true,
+      overrideEndsAt: null,
+      overrideNote: 'Internal',
+      onTrial: false,
+      trialEndsAt: null,
+    });
+    expect(await createCheckoutSession('northwind', 'studio')).toEqual({ error: 'This workspace is already on Studio.' });
+    expect(polar.checkouts.create).not.toHaveBeenCalled();
+  });
+
   it('switches an existing paid Pro subscription to Studio in place with immediate invoice proration', async () => {
-    vi.mocked(getWorkspacePlanState).mockResolvedValue({ plan: 'pro', paid: true, onTrial: false, trialEndsAt: null });
+    vi.mocked(getWorkspacePlanState).mockResolvedValue({
+      plan: 'pro',
+      paid: true,
+      overridden: false,
+      overrideEndsAt: null,
+      overrideNote: null,
+      onTrial: false,
+      trialEndsAt: null,
+    });
     db.select
       .mockReturnValueOnce(chain([ws]))
       .mockReturnValueOnce(chain([{ polarCustomerId: POLAR_CUST_ID, polarSubscriptionId: 'sub_1' }]));
@@ -133,6 +174,9 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
     vi.mocked(getWorkspacePlanState).mockResolvedValue({
       plan: 'studio',
       paid: false,
+      overridden: false,
+      overrideEndsAt: null,
+      overrideNote: null,
       onTrial: true,
       trialEndsAt: new Date(Date.now() + 86_400_000),
     });

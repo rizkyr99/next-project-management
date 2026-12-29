@@ -240,6 +240,14 @@ export const workspace = pgTable(
     /** When the "trial ends soon" and "trial ended" emails went out (the daily job). */
     trialReminderSentAt: timestamp('trial_reminder_sent_at', { withTimezone: true }),
     trialEndedSentAt: timestamp('trial_ended_sent_at', { withTimezone: true }),
+    /**
+     * Admin-granted plan override (internal workspaces, partners, comps).
+     * When set ('pro' | 'studio') and unexpired (planOverrideEndsAt is null or
+     * in the future), unlocks that tier without touching Polar.
+     */
+    planOverride: text('plan_override'),
+    planOverrideEndsAt: timestamp('plan_override_ends_at', { withTimezone: true }),
+    planOverrideNote: text('plan_override_note'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .$onUpdate(() => new Date())
@@ -932,6 +940,32 @@ export const feedback = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index('feedback_createdAt_idx').on(table.createdAt)],
+);
+
+/**
+ * Audit trail for operator actions taken in the internal /admin console
+ * (plan overrides, trial extensions, account support actions).
+ */
+export const adminAuditLog = pgTable(
+  'admin_audit_log',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
+    actorEmail: text('actor_email').notNull(),
+    action: text('action').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id').notNull(),
+    targetLabel: text('target_label'),
+    reason: text('reason'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('admin_audit_log_createdAt_idx').on(table.createdAt.desc()),
+    index('admin_audit_log_target_idx').on(table.targetType, table.targetId),
+  ],
 );
 
 export const signalTypeEnum = pgEnum('signal_type', ['offer', 'answer', 'ice-candidate']);
