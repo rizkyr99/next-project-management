@@ -329,7 +329,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Built-in OAuth 2.1 MCP server',
       mcpTitle: 'Manage projects directly from Claude, Gemini, Cursor or Antigravity',
       mcpBody:
-        'Connect your AI agents to Tide with standard OAuth login and 10 scoped tools to create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
+        'Connect your AI agents to Tide with standard OAuth login and 12 scoped tools to find your tasks, create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
       mcpCta: 'Explore Tide MCP',
       pricingHeading: 'Pricing',
       pricingSubtitle: `Start with ${TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a flat monthly plan from $${PRO.priceMonthly}/month with no per-seat fees.`,
@@ -523,14 +523,16 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           outcome: 'Updates the board and audit trail without ever leaving your editor.',
         },
       ],
-      toolsEyebrow: '10 built-in tools',
+      toolsEyebrow: '12 built-in tools',
       toolsTitle: 'Full project lifecycle over Streamable HTTP',
       tools: [
         { name: 'list_workspaces', desc: 'Discover workspaces the signed-in user belongs to.' },
         { name: 'list_projects', desc: 'Browse active projects with their keys (like NP, WEB) and statuses.' },
         { name: 'get_project', desc: 'Inspect a project’s columns, members, labels and deadlines.' },
         { name: 'list_tasks', desc: 'Filter tasks by status, priority, assignee, label or text.' },
-        { name: 'get_task', desc: 'Read a task’s full description, checklist, comments and identifier.' },
+        { name: 'get_task', desc: 'Read a task’s full description, checklist and comments, by ID or identifier like NP-12.' },
+        { name: 'my_tasks', desc: 'See what’s assigned to you across projects: overdue, due today, this week.' },
+        { name: 'search', desc: 'Find tasks, projects and comments across your workspaces.' },
         { name: 'create_task', desc: 'Create a single task with priority, dates, labels and assignees.' },
         { name: 'bulk_create_tasks', desc: 'Import a full sprint plan or roadmap into a project in one call.' },
         { name: 'update_task', desc: 'Move columns, change priority, update dates or edit descriptions.' },
@@ -668,7 +670,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           tag: 'AI & Integrations',
           title: 'Built-in OAuth 2.1 Remote MCP server',
           summary:
-            'Connect Claude, Gemini, Cursor or Antigravity directly to Tide over Streamable HTTP (/api/mcp) with standard OAuth 2.1 login and 10 scoped project management tools.',
+            'Connect Claude, Gemini, Cursor or Antigravity directly to Tide over Streamable HTTP (/api/mcp) with standard OAuth 2.1 login and 12 scoped project management tools.',
           highlights: [
             'Zero static API keys: standard browser OAuth login with PKCE and consent',
             'Bulk import entire sprint plans, update statuses, post comments and toggle checklists',
@@ -845,7 +847,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Server MCP OAuth 2.1 bawaan',
       mcpTitle: 'Kelola proyek langsung dari Claude, Gemini, Cursor, atau Antigravity',
       mcpBody:
-        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 10 tool terproteksi untuk membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
+        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 12 tool terproteksi untuk mencari tugas Anda, membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
       mcpCta: 'Pelajari Tide MCP',
       pricingHeading: 'Harga',
       pricingSubtitle: `Mulai dengan ${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu tetap di Free untuk tim hingga 3 orang, atau pilih paket flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan tanpa biaya per orang.`,
@@ -1039,14 +1041,16 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           outcome: 'Memperbarui board dan catatan tim tanpa pernah keluar dari editor kode Anda.',
         },
       ],
-      toolsEyebrow: '10 tool bawaan',
+      toolsEyebrow: '12 tool bawaan',
       toolsTitle: 'Siklus proyek lengkap lewat Streamable HTTP',
       tools: [
         { name: 'list_workspaces', desc: 'Melihat daftar workspace yang diikuti pengguna.' },
         { name: 'list_projects', desc: 'Menjelajahi proyek aktif beserta kode proyek (NP, WEB) dan statusnya.' },
         { name: 'get_project', desc: 'Membaca kolom, anggota tim, label, dan tenggat proyek.' },
         { name: 'list_tasks', desc: 'Menyaring tugas menurut status, prioritas, PIC, label, atau kata kunci.' },
-        { name: 'get_task', desc: 'Membaca deskripsi lengkap, checklist, komentar, dan ID tugas.' },
+        { name: 'get_task', desc: 'Membaca deskripsi lengkap, checklist, dan komentar, lewat ID atau kode seperti NP-12.' },
+        { name: 'my_tasks', desc: 'Melihat tugas yang ditugaskan ke Anda di semua proyek: terlambat, hari ini, minggu ini.' },
+        { name: 'search', desc: 'Mencari tugas, proyek, dan komentar di seluruh workspace Anda.' },
         { name: 'create_task', desc: 'Membuat tugas baru dengan prioritas, tanggal, label, dan PIC.' },
         { name: 'bulk_create_tasks', desc: 'Mengimpor seluruh rencana sprint atau roadmap sekaligus dalam satu panggilan.' },
         { name: 'update_task', desc: 'Memindahkan kolom, mengubah prioritas, jadwal, atau deskripsi tugas.' },
@@ -1184,7 +1188,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           tag: 'AI & Integrasi',
           title: 'Server MCP Remote OAuth 2.1 bawaan',
           summary:
-            'Hubungkan Claude, Gemini, Cursor, atau Antigravity langsung ke Tide melalui Streamable HTTP (/api/mcp) dengan login OAuth 2.1 standar dan 10 tool manajemen proyek.',
+            'Hubungkan Claude, Gemini, Cursor, atau Antigravity langsung ke Tide melalui Streamable HTTP (/api/mcp) dengan login OAuth 2.1 standar dan 12 tool manajemen proyek.',
           highlights: [
             'Tanpa API key statis: login browser OAuth standar dengan PKCE dan layar izin',
             'Impor massal rencana sprint, ubah status, kirim komentar, dan centang checklist',

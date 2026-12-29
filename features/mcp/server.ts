@@ -1,7 +1,7 @@
 import 'server-only';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { and, asc, desc, eq, ilike, inArray, isNull, max, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
 import {
@@ -19,11 +19,13 @@ import {
   workspace,
 } from '@/db/schema';
 import { MAX_CHECKLIST_ITEMS } from '@/features/checklists/schema';
-import { PRIORITIES } from '@/features/tasks/priority';
+import { PRIORITIES, PRIORITY_RANK } from '@/features/tasks/priority';
+import { dueGroupInZone, isValidTimeZone } from '@/features/tasks/due-groups';
+import { searchWorkspaceForUser } from '@/features/search/query';
 import { MAX_DESCRIPTION_LENGTH } from '@/features/tasks/schema';
 import { formatTaskId, parseTaskIdentifier } from '@/features/tasks/identifier';
 import { insertActivity } from '@/lib/activity';
-import { AuthzError, assertStatusInProject, assertWorkspaceMembers } from '@/lib/authz';
+import { AuthzError, assertStatusInProject, assertWorkspaceMembers, type Role } from '@/lib/authz';
 import { followQuietly } from '@/lib/followers';
 import { RateLimitError, enforceRateLimit } from '@/lib/rate-limit';
 import { allocateTaskNumbers } from '@/lib/task-number';
@@ -36,6 +38,9 @@ import {
 } from './authz';
 
 const MAX_BULK_CREATE = 50;
+/** Assigned tasks read before filtering by due group (in JS, per time zone). */
+const MY_TASKS_SCAN_LIMIT = 1000;
+const MY_TASK_DUE_GROUPS = ['overdue', 'today', 'week', 'later', 'none'] as const;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function ok(data: unknown): CallToolResult {
@@ -113,6 +118,53 @@ async function nextOrderInColumn(projectId: string, statusId: string): Promise<n
     .from(task)
     .where(and(eq(task.projectId, projectId), eq(task.statusId, statusId)));
   return (row?.maxOrder ?? -1) + 1;
+}
+
+/**
+ * Finds the task behind an identifier such as "NP-12" among the workspaces the
+ * user belongs to. Project keys are unique per workspace only, so the same
+ * identifier can exist in two workspaces; then the caller must name one.
+ * Candidates the user can't open (a guest's unshared or internal tasks) are
+ * dropped, so the answer never reveals them.
+ */
+async function resolveTaskIdentifier(
+  userId: string,
+  identifier: string,
+  scope: { workspaceId?: string; workspaceSlug?: string },
+): Promise<{ taskId: string } | { error: string }> {
+  const parsed = parseTaskIdentifier(identifier);
+  if (!parsed) return { error: `"${identifier}" is not a task identifier like "NP-12".` };
+
+  const conditions = [eq(project.key, parsed.key), eq(task.number, parsed.number)];
+  if (scope.workspaceId) conditions.push(eq(workspace.id, scope.workspaceId));
+  else if (scope.workspaceSlug) conditions.push(eq(workspace.slug, scope.workspaceSlug));
+
+  const candidates = await db
+    .select({ taskId: task.id, workspaceSlug: workspace.slug })
+    .from(task)
+    .innerJoin(project, eq(project.id, task.projectId))
+    .innerJoin(workspace, eq(workspace.id, project.workspaceId))
+    .innerJoin(member, and(eq(member.workspaceId, workspace.id), eq(member.userId, userId)))
+    .where(and(...conditions))
+    .limit(10);
+
+  const visible: typeof candidates = [];
+  for (const candidate of candidates) {
+    try {
+      await requireTaskAccessForUser(userId, candidate.taskId, { allowGuests: true });
+      visible.push(candidate);
+    } catch (error) {
+      if (!(error instanceof AuthzError)) throw error;
+    }
+  }
+
+  const label = `${parsed.key}-${parsed.number}`;
+  if (visible.length === 0) return { error: `No task ${label} found.` };
+  if (visible.length > 1) {
+    const slugs = visible.map((c) => c.workspaceSlug).join(', ');
+    return { error: `${label} exists in several workspaces (${slugs}). Pass workspaceSlug to pick one.` };
+  }
+  return { taskId: visible[0].taskId };
 }
 
 export function createTideMcpServer(actor: McpActor): McpServer {
@@ -297,6 +349,12 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         if (ctx.role === 'guest') conditions.push(eq(task.internal, false));
         if (statusId) conditions.push(eq(task.statusId, statusId));
         if (priority) conditions.push(eq(task.priority, priority));
+        // In SQL, so the limit counts only matching tasks.
+        if (assigneeId) {
+          conditions.push(
+            sql`exists (select 1 from ${taskAssignee} where ${taskAssignee.taskId} = ${task.id} and ${taskAssignee.userId} = ${assigneeId})`,
+          );
+        }
         if (query) {
           const parsedId = parseTaskIdentifier(query);
           const pattern = `%${query}%`;
@@ -307,7 +365,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           if (searchCondition) conditions.push(searchCondition);
         }
 
-        let taskRows = await db
+        const taskRows = await db
           .select({
             id: task.id,
             number: task.number,
@@ -371,10 +429,6 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           checklistByTask.set(c.taskId, entry);
         }
 
-        if (assigneeId) {
-          taskRows = taskRows.filter((t) => assigneesByTask.get(t.id)?.includes(assigneeId));
-        }
-
         const enriched = taskRows.map((t) => ({
           ...t,
           identifier: formatTaskId(ctx.project.key, t.number),
@@ -392,15 +446,29 @@ export function createTideMcpServer(actor: McpActor): McpServer {
     'get_task',
     {
       title: 'Get Task Details',
-      description: 'Get full details of a task including description, assignees, labels, checklist items, and comments.',
+      description:
+        'Get full details of a task including description, assignees, labels, checklist items, and comments. ' +
+        'Pass taskId, or identifier (e.g. "NP-12") with an optional workspace when the same key exists in several workspaces.',
       inputSchema: {
-        taskId: z.uuid().describe('Task UUID'),
+        taskId: z.uuid().optional().describe('Task UUID'),
+        identifier: z.string().trim().max(20).optional().describe('Task identifier shown in Tide, e.g. "NP-12"'),
+        workspaceId: z.uuid().optional().describe('Narrows identifier lookup to one workspace'),
+        workspaceSlug: z.string().min(1).optional().describe('Narrows identifier lookup to one workspace'),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ taskId }) =>
+    async ({ taskId: taskIdInput, identifier, workspaceId, workspaceSlug }) =>
       runTool(async () => {
-        const ctx = await requireTaskAccessForUser(actor.userId, taskId, { allowGuests: true });
+        if (!taskIdInput === !identifier) {
+          return fail('Provide exactly one of taskId or identifier.');
+        }
+        let taskId = taskIdInput;
+        if (identifier) {
+          const resolved = await resolveTaskIdentifier(actor.userId, identifier, { workspaceId, workspaceSlug });
+          if ('error' in resolved) return fail(resolved.error);
+          taskId = resolved.taskId;
+        }
+        const ctx = await requireTaskAccessForUser(actor.userId, taskId!, { allowGuests: true });
 
         const [statusRow, assignees, labels, checklist, comments] = await Promise.all([
           db
@@ -984,6 +1052,181 @@ export function createTideMcpServer(actor: McpActor): McpServer {
 
         await db.delete(checklistItem).where(eq(checklistItem.id, itemCtx.item.id));
         return ok({ deleted: true, itemId: itemCtx.item.id });
+      }),
+  );
+
+  // 11. my_tasks
+  server.registerTool(
+    'my_tasks',
+    {
+      title: 'My Tasks',
+      description:
+        "Tasks assigned to the authenticated user across all projects (or one workspace), like Tide's My tasks page. " +
+        'Each task has a dueGroup (overdue, today, week, later, none) by calendar day in timeZone. ' +
+        'Open tasks only unless includeDone; archived projects are left out.',
+      inputSchema: {
+        workspaceId: z.uuid().optional().describe('Only this workspace'),
+        workspaceSlug: z.string().min(1).optional().describe('Only this workspace'),
+        dueGroups: z
+          .array(z.enum(MY_TASK_DUE_GROUPS))
+          .min(1)
+          .optional()
+          .describe('Only these groups, e.g. ["overdue", "today"]. Omit for all.'),
+        includeDone: z.boolean().optional().default(false).describe('Also return finished tasks (last column)'),
+        timeZone: z
+          .string()
+          .optional()
+          .default('UTC')
+          .describe('IANA time zone for "today", e.g. "Asia/Jakarta" (default UTC)'),
+        limit: z.number().int().min(1).max(200).optional().default(100).describe('Max tasks to return (default 100)'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, workspaceSlug, dueGroups, includeDone, timeZone, limit }) =>
+      runTool(async () => {
+        if (!isValidTimeZone(timeZone)) return fail(`Unknown time zone "${timeZone}". Use an IANA name such as "Asia/Jakarta".`);
+
+        const conditions = [eq(taskAssignee.userId, actor.userId), isNull(project.archivedAt), ne(member.role, 'guest')];
+        if (workspaceId || workspaceSlug) {
+          // Guests aren't assigned work, as on the My tasks page.
+          const ctx = await requireWorkspaceMemberForUser(actor.userId, { workspaceId, workspaceSlug });
+          conditions.push(eq(project.workspaceId, ctx.workspace.id));
+        }
+        // The last column means done, the rule the board and reminders use.
+        const lastColumn = sql`(select s.id from ${taskStatus} s where s.project_id = ${task.projectId} order by s."order" desc limit 1)`;
+        if (!includeDone) conditions.push(sql`${task.statusId} <> ${lastColumn}`);
+
+        const rows = await db
+          .select({
+            id: task.id,
+            number: task.number,
+            title: task.title,
+            priority: task.priority,
+            statusName: taskStatus.name,
+            startDate: task.startDate,
+            dueDate: task.dueDate,
+            dueHasTime: task.dueHasTime,
+            internal: task.internal,
+            done: sql<boolean>`${task.statusId} = ${lastColumn}`,
+            projectId: project.id,
+            projectKey: project.key,
+            projectName: project.name,
+            workspaceSlug: workspace.slug,
+          })
+          .from(taskAssignee)
+          .innerJoin(task, eq(task.id, taskAssignee.taskId))
+          .innerJoin(taskStatus, eq(taskStatus.id, task.statusId))
+          .innerJoin(project, eq(project.id, task.projectId))
+          .innerJoin(workspace, eq(workspace.id, project.workspaceId))
+          .innerJoin(member, and(eq(member.workspaceId, workspace.id), eq(member.userId, actor.userId)))
+          .where(and(...conditions))
+          .limit(MY_TASKS_SCAN_LIMIT);
+
+        const now = new Date();
+        const groupOrder = new Map<string, number>([...MY_TASK_DUE_GROUPS, 'done'].map((g, i) => [g, i]));
+        const tasks = rows
+          .map(({ number, projectKey, projectId, projectName, workspaceSlug: slug, ...rest }) => ({
+            ...rest,
+            identifier: formatTaskId(projectKey, number),
+            dueGroup: rest.done ? ('done' as const) : dueGroupInZone(rest.dueDate, rest.dueHasTime, timeZone, now),
+            project: { id: projectId, name: projectName },
+            workspaceSlug: slug,
+          }))
+          .filter((t) => !dueGroups || t.dueGroup === 'done' || dueGroups.includes(t.dueGroup))
+          .sort(
+            (a, b) =>
+              groupOrder.get(a.dueGroup)! - groupOrder.get(b.dueGroup)! ||
+              (a.dueDate ? new Date(a.dueDate).getTime() : Infinity) -
+                (b.dueDate ? new Date(b.dueDate).getTime() : Infinity) ||
+              PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority],
+          );
+
+        return ok({
+          timeZone,
+          count: Math.min(tasks.length, limit),
+          // Also when the scan itself hit its cap, so the caller knows to narrow it.
+          truncated: tasks.length > limit || rows.length === MY_TASKS_SCAN_LIMIT,
+          tasks: tasks.slice(0, limit),
+        });
+      }),
+  );
+
+  // 12. search
+  server.registerTool(
+    'search',
+    {
+      title: 'Search',
+      description:
+        "Search tasks (title, description or identifier such as \"NP-12\"), projects and comments, like Tide's search box. " +
+        'Searches one workspace, or every workspace the user belongs to when none is given.',
+      inputSchema: {
+        query: z.string().trim().min(2).max(200).describe('Text to find (at least 2 characters)'),
+        workspaceId: z.uuid().optional().describe('Only this workspace'),
+        workspaceSlug: z.string().min(1).optional().describe('Only this workspace'),
+        limit: z.number().int().min(1).max(50).optional().default(20).describe('Max results of each kind (default 20)'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query, workspaceId, workspaceSlug, limit }) =>
+      runTool(async () => {
+        let workspaces: { id: string; slug: string; role: Role }[];
+        if (workspaceId || workspaceSlug) {
+          const ctx = await requireWorkspaceMemberForUser(
+            actor.userId,
+            { workspaceId, workspaceSlug },
+            { allowGuests: true },
+          );
+          workspaces = [{ id: ctx.workspace.id, slug: ctx.workspace.slug, role: ctx.role }];
+        } else {
+          workspaces = await db
+            .select({ id: workspace.id, slug: workspace.slug, role: member.role })
+            .from(workspace)
+            .innerJoin(member, and(eq(member.workspaceId, workspace.id), eq(member.userId, actor.userId)))
+            .orderBy(asc(workspace.name));
+        }
+
+        const tasks = [];
+        const projects = [];
+        const comments = [];
+        for (const ws of workspaces) {
+          const hits = await searchWorkspaceForUser(actor.userId, ws, query, {
+            tasks: limit,
+            projects: limit,
+            comments: limit,
+          });
+          if (!hits) continue;
+          const projectRef = (id: string) => ({ id, name: hits.projects.get(id)?.name ?? null });
+          for (const t of hits.tasks) {
+            tasks.push({
+              id: t.id,
+              identifier: formatTaskId(hits.projects.get(t.projectId)?.key, t.number),
+              title: t.title,
+              statusName: t.statusName,
+              project: projectRef(t.projectId),
+              workspaceSlug: ws.slug,
+            });
+          }
+          for (const p of hits.projectMatches) {
+            projects.push({ id: p.id, name: p.name, archived: p.archived !== null, workspaceSlug: ws.slug });
+          }
+          for (const c of hits.comments) {
+            comments.push({
+              id: c.id,
+              excerpt: c.body.length > 200 ? `${c.body.slice(0, 200)}…` : c.body,
+              taskId: c.taskId,
+              taskTitle: c.taskTitle,
+              project: projectRef(c.projectId),
+              workspaceSlug: ws.slug,
+            });
+          }
+        }
+
+        return ok({
+          query,
+          tasks: tasks.slice(0, limit),
+          projects: projects.slice(0, limit),
+          comments: comments.slice(0, limit),
+        });
       }),
   );
 
