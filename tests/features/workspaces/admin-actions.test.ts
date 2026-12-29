@@ -200,11 +200,11 @@ describe('deleteWorkspace', () => {
     expect(db.delete).not.toHaveBeenCalled();
   });
 
-  it('deletes and sends the owner to create a new workspace', async () => {
+  it('deletes and sends the owner home, which picks another workspace', async () => {
     selects([ws], [{ role: 'owner' }]);
     writes();
     await deleteWorkspace('acme');
     expect(db.delete).toHaveBeenCalledOnce();
-    expect(redirect).toHaveBeenCalledWith('/create-workspace');
+    expect(redirect).toHaveBeenCalledWith('/home');
   });
 });
