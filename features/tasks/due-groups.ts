@@ -71,3 +71,44 @@ export function groupByProject<T extends InProject>(tasks: T[]) {
     }))
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
 }
+
+/** A calendar day ("YYYY-MM-DD") as seen in `timeZone`. Throws on an unknown zone. */
+function dayInZone(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+/** True when `timeZone` is an IANA zone this runtime knows ("Asia/Jakarta", "UTC"). */
+export function isValidTimeZone(timeZone: string): boolean {
+  try {
+    dayInZone(new Date(0), timeZone);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `dueGroup` for a server without the viewer's clock (the MCP server): the
+ * same buckets, by calendar day in `timeZone`. A date-only due date set in
+ * the app is the writer's local midnight, read in the viewer's zone as the
+ * app does; one set through MCP is 12:00 UTC on that day, so an instant at
+ * exactly noon UTC keeps its UTC day (in zones 12+ hours from UTC, noon UTC
+ * falls on another local day).
+ */
+export function dueGroupInZone(
+  dueDate: Date | string | null,
+  dueHasTime: boolean,
+  timeZone: string,
+  now = new Date(),
+): Exclude<DueGroupKey, 'done'> {
+  if (!dueDate) return 'none';
+  const due = new Date(dueDate);
+  const noonUtc = due.getUTCHours() === 12 && due.getUTCMinutes() === 0 && due.getUTCSeconds() === 0 && due.getUTCMilliseconds() === 0;
+  const dueDay = !dueHasTime && noonUtc ? due.toISOString().slice(0, 10) : dayInZone(due, timeZone);
+  const today = dayInZone(now, timeZone);
+  const days = (Date.parse(`${dueDay}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000;
+  if (days < 0) return 'overdue';
+  if (days < 1) return 'today';
+  if (days < 7) return 'week';
+  return 'later';
+}
