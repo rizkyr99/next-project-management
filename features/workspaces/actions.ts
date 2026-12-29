@@ -313,6 +313,7 @@ export async function deleteWorkspace(workspaceSlug: string) {
       .delete(workspace)
       .where(and(eq(workspace.id, targetWorkspace.id), eq(workspace.userId, session.user.id)));
 
-    redirect('/create-workspace');
+    // /home picks the next place: another workspace, pending invites, or onboarding.
+    redirect('/home');
   });
 }
