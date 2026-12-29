@@ -31,6 +31,7 @@ RUN --mount=type=secret,id=sentry_auth_token \
     BETTER_AUTH_SECRET=build-only-placeholder-0123456789abcdef0123456789 \
     BETTER_AUTH_URL=$APP_URL \
     RESEND_API_KEY=re_build_placeholder \
+    STRIPE_SECRET_KEY=sk_test_build_placeholder \
     npm run build
 
 FROM node:24-bookworm-slim AS run
