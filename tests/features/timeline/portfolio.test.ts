@@ -9,8 +9,11 @@ const project = (id: string, name: string, deadline: string | null = null): Port
   status: null,
 });
 
-/** Due dates as the app stores date-only ones: noon UTC. */
-const due = (day: string) => new Date(`${day}T12:00:00.000Z`);
+/** Due dates at local noon, so the day reads the same in any time zone the tests run in. */
+const due = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d, 12);
+};
 
 describe('buildPortfolio', () => {
   it('groups scheduled tasks under their projects, earliest first', () => {
@@ -46,6 +49,17 @@ describe('buildPortfolio', () => {
     );
     expect(groups).toHaveLength(1);
     expect(groups[0]).toMatchObject({ tasks: [], span: { start: '2027-02-11', end: '2027-02-11' } });
+  });
+
+  it('orders projects starting the same day by name, whatever their end', () => {
+    const groups = buildPortfolio(
+      [project('z', 'Zeta'), project('a', 'Alpha')],
+      [
+        { id: 'z1', projectId: 'z', done: false, startDate: '2027-01-01', dueDate: due('2027-01-03') },
+        { id: 'a1', projectId: 'a', done: false, startDate: '2027-01-01', dueDate: due('2027-01-20') },
+      ],
+    );
+    expect(groups.map((g) => g.project.name)).toEqual(['Alpha', 'Zeta']);
   });
 
   it('breaks ties by name, and ignores tasks of unknown projects', () => {

@@ -73,6 +73,16 @@ test('workspace timeline: projects side by side, filters, open a task, Pro only'
   await page.getByRole('option', { name: 'All projects' }).click();
   await expect(groups).toHaveCount(3);
 
+  // Hide done: Mobile app's only task is done, so it drops out; Website stays.
+  await sql`update task set status_id = (select id from task_status where project_id = ${app} order by "order" desc limit 1)
+    where project_id = ${app} and title = 'Prototype'`;
+  await page.goto(`/workspaces/${slug}/timeline?tstart=2027-07-05&done=hide`);
+  await expect(page.getByRole('group', { name: 'Website' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('group', { name: 'Mobile app' })).toHaveCount(0);
+  // A bookmarked project that no longer exists falls back to all projects.
+  await page.goto(`/workspaces/${slug}/timeline?tstart=2027-07-05&project=00000000-0000-4000-8000-000000000000`);
+  await expect(page.getByRole('group', { name: 'Website' })).toBeVisible({ timeout: 15000 });
+
   // A bar opens the task on its project's page.
   await website.getByRole('link', { name: /^Build, Jul 19, 2027 – Jul 30, 2027/ }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${web}\\?task=`), { timeout: 15000 });

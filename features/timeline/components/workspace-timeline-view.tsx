@@ -30,6 +30,10 @@ interface WorkspaceTimelineViewProps {
   currentUserId: string;
   projects: PortfolioProject[];
   tasks: WorkspaceTimelineTask[];
+  /** More tasks are scheduled than the page loads; some (done ones first) were left out. */
+  truncated: boolean;
+  /** Some task has a client approval round: offer the approval filter. */
+  showApproval?: boolean;
   members: { id: string; name: string }[];
   labels: LabelInfo[];
 }
@@ -54,12 +58,23 @@ export function WorkspaceTimelineView(props: Readonly<WorkspaceTimelineViewProps
   return <Portfolio {...props} />;
 }
 
-function Portfolio({ workspaceSlug, currentUserId, projects, tasks, members, labels }: Readonly<WorkspaceTimelineViewProps>) {
+function Portfolio({
+  workspaceSlug,
+  currentUserId,
+  projects,
+  tasks,
+  truncated,
+  showApproval = false,
+  members,
+  labels,
+}: Readonly<WorkspaceTimelineViewProps>) {
   const params = useSearchParams();
   const { zoom, anchor } = useTimelineParams();
   const { filters, active: filtering, clear: clearFilters } = useTaskFilters();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const projectFilter = params.get('project');
+  // A bookmarked project that was since archived or deleted means all projects.
+  const rawProject = params.get('project');
+  const projectFilter = rawProject && projects.some((p) => p.id === rawProject) ? rawProject : null;
   const hideDone = params.get('done') === 'hide';
   const today = dayKey(new Date());
 
@@ -76,11 +91,22 @@ function Portfolio({ workspaceSlug, currentUserId, projects, tasks, members, lab
     [tasks, hideDone, filtering, filters, currentUserId],
   );
 
-  // With a task filter on, projects without a matching task drop out.
+  // Which projects have scheduled tasks at all, before filters.
+  const withTasks = useMemo(() => new Set(tasks.map((t) => t.projectId)), [tasks]);
+
+  // With a task filter on, projects without a matching task drop out. Hide
+  // done drops projects whose tasks are all done, and finished projects, but
+  // keeps an open project that only has a deadline.
   const groups = useMemo(() => {
     const all = buildPortfolio(shownProjects, visible);
-    return filtering || hideDone ? all.filter((g) => g.tasks.length > 0) : all;
-  }, [shownProjects, visible, filtering, hideDone]);
+    if (filtering) return all.filter((g) => g.tasks.length > 0);
+    if (hideDone) {
+      return all.filter(
+        (g) => g.tasks.length > 0 || (!withTasks.has(g.project.id) && g.project.status !== 'done'),
+      );
+    }
+    return all;
+  }, [shownProjects, visible, filtering, hideDone, withTasks]);
 
   const window = useMemo(
     () => computeTimelineWindow(portfolioExtent(groups), { zoom, anchor, today }),
@@ -99,6 +125,7 @@ function Portfolio({ workspaceSlug, currentUserId, projects, tasks, members, lab
       members={members}
       labels={labels}
       currentUserId={currentUserId}
+      showApproval={showApproval}
     />
   );
 
@@ -124,6 +151,12 @@ function Portfolio({ workspaceSlug, currentUserId, projects, tasks, members, lab
   return (
     <div className='flex flex-1 flex-col gap-4 overflow-y-auto p-4'>
       {toolbar}
+      {truncated && (
+        <p role='status' className='rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground'>
+          This workspace has more scheduled tasks than the timeline shows at once, so some are left out, finished ones
+          first. Each project’s own timeline shows all of its tasks.
+        </p>
+      )}
       {groups.length === 0 ? (
         <EmptyState
           icon={ChartGantt}
@@ -190,6 +223,7 @@ function Toolbar({
   members,
   labels,
   currentUserId,
+  showApproval,
 }: Readonly<{
   window: TimelineWindow;
   zoom: TimelineZoom;
@@ -201,6 +235,7 @@ function Toolbar({
   members: { id: string; name: string }[];
   labels: LabelInfo[];
   currentUserId: string;
+  showApproval: boolean;
 }>) {
   const projectLabelId = useId();
   const stepDays = zoom === 'weeks' ? 14 : 28;
@@ -213,7 +248,7 @@ function Toolbar({
             Project
           </span>
           <Select
-            value={projectFilter && projects.some((p) => p.id === projectFilter) ? projectFilter : ALL}
+            value={projectFilter ?? ALL}
             onValueChange={(v) => setUrlParams({ project: v === ALL ? null : v })}>
             <SelectTrigger size='sm' className='h-8 w-40' aria-labelledby={projectLabelId}>
               <SelectValue />
@@ -273,7 +308,7 @@ function Toolbar({
         </Button>
       </div>
       <div className='flex flex-wrap items-center justify-end gap-2'>
-        <TaskFilterBar members={members} currentUserId={currentUserId} labels={labels} />
+        <TaskFilterBar members={members} currentUserId={currentUserId} labels={labels} showApproval={showApproval} />
       </div>
       <ActiveFilterChips members={members} labels={labels} />
     </div>
