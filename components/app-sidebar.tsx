@@ -14,7 +14,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { WorkspaceSwitcher } from './workspace-switcher';
-import { Activity, Archive, CheckSquare, CreditCard, Home, List, Settings, Star, Users } from 'lucide-react';
+import { Activity, Archive, ChartGantt, CheckSquare, CreditCard, Home, List, Settings, Star, Users } from 'lucide-react';
 import type { ProjectStatus } from '@/features/projects/details';
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
@@ -69,6 +69,11 @@ export function AppSidebar({ workspaces, projects }: AppSidebarProps) {
       title: 'My tasks',
       url: `/workspaces/${workspaceSlug}/my-tasks`,
       icon: CheckSquare,
+    },
+    {
+      title: 'Timeline',
+      url: `/workspaces/${workspaceSlug}/timeline`,
+      icon: ChartGantt,
     },
     {
       title: 'Workload',

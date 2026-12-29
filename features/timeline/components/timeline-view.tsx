@@ -16,8 +16,9 @@ import { openTask } from '@/features/tasks/task-link';
 import { setUrlParams, useTaskFilters } from '@/features/tasks/use-task-filters';
 import { cn } from '@/lib/utils';
 import { ChartGantt, ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import {
   computeTimelineWindow,
   placeTimelineBar,
@@ -26,7 +27,7 @@ import {
   type TimelineZoom,
 } from '../layout';
 
-type TimelineTask = TaskData & {
+export type TimelineTask = TaskData & {
   statusId: string;
   statusName: string;
   statusColor: string | null;
@@ -55,11 +56,11 @@ const BAR_STYLES: Record<StatusColor, string> = {
   pink: 'border-pink-300 bg-pink-50 text-pink-950 dark:border-pink-800 dark:bg-pink-950/60 dark:text-pink-100',
 };
 
-function barStyleFor(color: string | null | undefined): string {
+export function barStyleFor(color: string | null | undefined): string {
   return color && color in BAR_STYLES ? BAR_STYLES[color as StatusColor] : 'border-border bg-card text-foreground';
 }
 
-function useTimelineParams(): { zoom: TimelineZoom; anchor: string | null } {
+export function useTimelineParams(): { zoom: TimelineZoom; anchor: string | null } {
   const params = useSearchParams();
   const zoom: TimelineZoom = params.get('tzoom') === 'months' ? 'months' : 'weeks';
   const raw = params.get('tstart') ?? '';
@@ -200,40 +201,7 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
       ) : (
         <div className='overflow-x-auto rounded-lg border bg-card'>
           <div style={{ minWidth: `${264 + trackWidth}px` }}>
-            {/* Header row: sticky task label + months & week columns */}
-            <div className='flex border-b bg-muted/40 text-xs font-medium text-muted-foreground'>
-              <div className='sticky left-0 z-20 flex w-64 shrink-0 items-end border-r bg-muted/95 px-3 py-2 backdrop-blur'>
-                <span>Task ({scheduled.length})</span>
-              </div>
-              <div className='relative flex-1' style={{ width: `${trackWidth}px` }}>
-                {/* Month bands */}
-                <div className='flex border-b'>
-                  {window.months.map((m) => (
-                    <div
-                      key={m.key}
-                      style={{ width: `${(m.spanDays / window.totalDays) * 100}%` }}
-                      className='truncate border-r px-2 py-1 text-[11px] font-semibold text-foreground/80 last:border-r-0'>
-                      {m.label}
-                    </div>
-                  ))}
-                </div>
-                {/* Monday week columns */}
-                <div className='flex'>
-                  {window.weeks.map((weekStart) => {
-                    const d = parseDay(weekStart);
-                    const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-                    return (
-                      <div
-                        key={weekStart}
-                        style={{ width: `${(7 / window.totalDays) * 100}%` }}
-                        className='truncate border-r px-1.5 py-1 text-[11px] last:border-r-0'>
-                        {label}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+            <TimelineHeader window={window} trackWidth={trackWidth} label={`Task (${scheduled.length})`} />
 
             {/* Body rows */}
             {groups
@@ -292,14 +260,50 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
   );
 }
 
-function TimelineRow({
+/**
+ * Opens a task: in this page's task sheet, or, with `href`, on its project's
+ * page (the workspace timeline has no sheet of its own).
+ */
+function TaskOpener({
+  taskId,
+  href,
+  className,
+  style,
+  label,
+  children,
+}: Readonly<{
+  taskId: string;
+  href?: string;
+  className: string;
+  style?: CSSProperties;
+  label?: string;
+  children: ReactNode;
+}>) {
+  if (href) {
+    return (
+      <Link href={href} aria-label={label} style={style} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button type='button' aria-label={label} onClick={() => openTask(taskId)} style={style} className={className}>
+      {children}
+    </button>
+  );
+}
+
+export function TimelineRow({
   task,
   window,
   trackWidth,
+  href,
 }: Readonly<{
   task: TimelineTask;
   window: TimelineWindow;
   trackWidth: number;
+  /** Open the task on its project page instead of this page's sheet. */
+  href?: string;
 }>) {
   const bar = placeTimelineBar(task, window);
   const span = taskSpan(task)!;
@@ -311,9 +315,9 @@ function TimelineRow({
   return (
     <div className='group flex border-b last:border-b-0 hover:bg-muted/20'>
       {/* Sticky left task metadata cell */}
-      <button
-        type='button'
-        onClick={() => openTask(task.id)}
+      <TaskOpener
+        taskId={task.id}
+        href={href}
         className='sticky left-0 z-10 flex w-64 shrink-0 items-center gap-2 border-r bg-card px-3 py-2 text-left transition-colors group-hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring'>
         <span className={cn('size-2 shrink-0 rounded-full', statusDotClass(task.statusColor))} aria-hidden />
         <span className='min-w-0 flex-1'>
@@ -338,40 +342,18 @@ function TimelineRow({
             ))}
           </span>
         )}
-      </button>
+      </TaskOpener>
 
       {/* Horizontal bar track */}
       <div className='relative h-12 flex-1' style={{ width: `${trackWidth}px` }}>
-        {/* Weekly vertical grid lines & subtle weekend shading */}
-        <div className='pointer-events-none absolute inset-0 flex'>
-          {window.weeks.map((weekStart) => (
-            <div
-              key={weekStart}
-              style={{ width: `${(7 / window.totalDays) * 100}%` }}
-              className='relative border-r border-border/50 last:border-r-0'>
-              <div
-                className='absolute inset-y-0 right-0 bg-muted/25'
-                style={{ width: `${(2 / 7) * 100}%` }}
-              />
-            </div>
-          ))}
-        </div>
-
-        {/* Today vertical reference line */}
-        {window.todayIndex !== null && (
-          <div
-            aria-hidden
-            className='pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-primary/70'
-            style={{ left: `${((window.todayIndex + 0.5) / window.totalDays) * 100}%` }}
-          />
-        )}
+        <TrackBackdrop window={window} />
 
         {/* Task bar */}
         {bar && (
-          <button
-            type='button'
-            aria-label={fullLabel}
-            onClick={() => openTask(task.id)}
+          <TaskOpener
+            taskId={task.id}
+            href={href}
+            label={fullLabel}
             style={{
               left: `${bar.leftPct}%`,
               width: `max(${bar.widthPct}%, 22px)`,
@@ -391,9 +373,75 @@ function TimelineRow({
                 <ChecklistBadge items={task.checklist} />
               </span>
             )}
-          </button>
+          </TaskOpener>
         )}
       </div>
     </div>
+  );
+}
+
+/** Header row: a sticky label cell, then month bands over Monday week columns. */
+export function TimelineHeader({
+  window,
+  trackWidth,
+  label,
+}: Readonly<{ window: TimelineWindow; trackWidth: number; label: string }>) {
+  return (
+    <div className='flex border-b bg-muted/40 text-xs font-medium text-muted-foreground'>
+      <div className='sticky left-0 z-20 flex w-64 shrink-0 items-end border-r bg-muted/95 px-3 py-2 backdrop-blur'>
+        <span>{label}</span>
+      </div>
+      <div className='relative flex-1' style={{ width: `${trackWidth}px` }}>
+        <div className='flex border-b'>
+          {window.months.map((m) => (
+            <div
+              key={m.key}
+              style={{ width: `${(m.spanDays / window.totalDays) * 100}%` }}
+              className='truncate border-r px-2 py-1 text-[11px] font-semibold text-foreground/80 last:border-r-0'>
+              {m.label}
+            </div>
+          ))}
+        </div>
+        <div className='flex'>
+          {window.weeks.map((weekStart) => {
+            const d = parseDay(weekStart);
+            const text = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            return (
+              <div
+                key={weekStart}
+                style={{ width: `${(7 / window.totalDays) * 100}%` }}
+                className='truncate border-r px-1.5 py-1 text-[11px] last:border-r-0'>
+                {text}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A track's weekly grid lines, weekend shading and today line. */
+export function TrackBackdrop({ window }: Readonly<{ window: TimelineWindow }>) {
+  return (
+    <>
+      <div className='pointer-events-none absolute inset-0 flex'>
+        {window.weeks.map((weekStart) => (
+          <div
+            key={weekStart}
+            style={{ width: `${(7 / window.totalDays) * 100}%` }}
+            className='relative border-r border-border/50 last:border-r-0'>
+            <div className='absolute inset-y-0 right-0 bg-muted/25' style={{ width: `${(2 / 7) * 100}%` }} />
+          </div>
+        ))}
+      </div>
+      {window.todayIndex !== null && (
+        <div
+          aria-hidden
+          className='pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-primary/70'
+          style={{ left: `${((window.todayIndex + 0.5) / window.totalDays) * 100}%` }}
+        />
+      )}
+    </>
   );
 }

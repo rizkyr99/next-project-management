@@ -1,0 +1,81 @@
+import { taskSpan, type Scheduled, type Span } from '@/features/calendar/layout';
+import type { ProjectStatus } from '@/features/projects/details';
+
+/**
+ * Workspace timeline: every active project's scheduled tasks on one roadmap,
+ * grouped by project. Pure, so the grouping and ordering are unit-tested.
+ */
+
+export interface PortfolioProject {
+  id: string;
+  name: string;
+  key: string;
+  /** Calendar day ("YYYY-MM-DD"). */
+  deadline: string | null;
+  status: ProjectStatus | null;
+}
+
+export interface PortfolioTask extends Scheduled {
+  projectId: string;
+  done: boolean;
+}
+
+export interface PortfolioGroup<T extends PortfolioTask> {
+  project: PortfolioProject;
+  /** Scheduled tasks, earliest first. */
+  tasks: T[];
+  /** From the first task's start to the last task's end or the deadline, whichever is later. */
+  span: Span | null;
+}
+
+function compareSpans(a: Span, b: Span) {
+  return a.start.localeCompare(b.start) || a.end.localeCompare(b.end);
+}
+
+/**
+ * Groups scheduled tasks under their projects. Projects with neither a
+ * scheduled task nor a deadline are left out (nothing to draw); the rest are
+ * ordered by when they start, then by name.
+ */
+export function buildPortfolio<T extends PortfolioTask>(
+  projects: readonly PortfolioProject[],
+  tasks: readonly T[],
+): PortfolioGroup<T>[] {
+  const byProject = new Map<string, T[]>();
+  for (const t of tasks) {
+    if (!taskSpan(t)) continue;
+    const list = byProject.get(t.projectId);
+    if (list) list.push(t);
+    else byProject.set(t.projectId, [t]);
+  }
+
+  const groups: PortfolioGroup<T>[] = [];
+  for (const project of projects) {
+    const list = (byProject.get(project.id) ?? []).sort((a, b) => compareSpans(taskSpan(a)!, taskSpan(b)!));
+    let start: string | null = null;
+    let end: string | null = null;
+    for (const t of list) {
+      const s = taskSpan(t)!;
+      if (!start || s.start < start) start = s.start;
+      if (!end || s.end > end) end = s.end;
+    }
+    if (project.deadline) {
+      if (!start) start = project.deadline;
+      if (!end || project.deadline > end) end = project.deadline;
+    }
+    if (!start || !end) continue;
+    groups.push({ project, tasks: list, span: { start, end } });
+  }
+
+  return groups.sort(
+    (a, b) => compareSpans(a.span!, b.span!) || a.project.name.localeCompare(b.project.name, undefined, { sensitivity: 'base' }),
+  );
+}
+
+/** What the timeline window has to cover: every task, plus each project's deadline. */
+export function portfolioExtent<T extends PortfolioTask>(groups: readonly PortfolioGroup<T>[]): Scheduled[] {
+  return groups.flatMap((g) => [
+    ...g.tasks,
+    ...(g.project.deadline ? [{ id: `deadline:${g.project.id}`, startDate: g.project.deadline }] : []),
+  ]);
+}
