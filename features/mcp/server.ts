@@ -1,10 +1,11 @@
 import 'server-only';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, max, ne, notInArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
 import {
+  activityLog,
   checklistItem,
   comment,
   label,
@@ -19,6 +20,8 @@ import {
   workspace,
 } from '@/db/schema';
 import { MAX_CHECKLIST_ITEMS } from '@/features/checklists/schema';
+import { MAX_LABELS_PER_TASK, MAX_LABELS_PER_WORKSPACE } from '@/features/labels/schema';
+import { STATUS_COLOR_KEYS } from '@/features/projects/status-colors';
 import { PRIORITIES, PRIORITY_RANK } from '@/features/tasks/priority';
 import { dueGroupInZone, isValidTimeZone } from '@/features/tasks/due-groups';
 import { searchWorkspaceForUser } from '@/features/search/query';
@@ -28,7 +31,8 @@ import { insertActivity } from '@/lib/activity';
 import { AuthzError, assertStatusInProject, assertWorkspaceMembers, type Role } from '@/lib/authz';
 import { followQuietly } from '@/lib/followers';
 import { RateLimitError, enforceRateLimit } from '@/lib/rate-limit';
-import { allocateTaskNumbers } from '@/lib/task-number';
+import { isUniqueViolation } from '@/lib/db-errors';
+import { allocateTaskNumbers, resolveUniqueProjectKey } from '@/lib/task-number';
 import type { McpActor } from './auth';
 import {
   requireChecklistItemAccessForUser,
@@ -41,6 +45,9 @@ const MAX_BULK_CREATE = 50;
 /** Assigned tasks read before filtering by due group (in JS, per time zone). */
 const MY_TASKS_SCAN_LIMIT = 1000;
 const MY_TASK_DUE_GROUPS = ['overdue', 'today', 'week', 'later', 'none'] as const;
+const MAX_ACTIVITY_PAGE = 100;
+/** Task events a client guest doesn't see, as in the task's activity panel. */
+const GUEST_HIDDEN_TASK_ACTIONS = ['task.comment_added', 'task.file_added', 'task.file_removed', 'task.visibility_changed'];
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function ok(data: unknown): CallToolResult {
@@ -164,6 +171,45 @@ async function resolveTaskIdentifier(
     return { error: `${label} exists in several workspaces (${slugs}). Pass workspaceSlug to pick one.` };
   }
   return { taskId: visible[0].taskId };
+}
+
+/** Inputs shared by every tool that targets one task. */
+const taskRefInput = {
+  taskId: z.uuid().optional().describe('Task UUID'),
+  identifier: z.string().trim().max(20).optional().describe('Task identifier shown in Tide, e.g. "NP-12"'),
+  workspaceId: z.uuid().optional().describe('Narrows identifier lookup to one workspace'),
+  workspaceSlug: z.string().min(1).optional().describe('Narrows identifier lookup to one workspace'),
+};
+
+/** The task UUID behind a taskId or an identifier, or the message to fail with. */
+async function resolveTaskRef(
+  userId: string,
+  ref: { taskId?: string; identifier?: string; workspaceId?: string; workspaceSlug?: string },
+): Promise<{ taskId: string } | { error: string }> {
+  if (!ref.taskId === !ref.identifier) return { error: 'Provide exactly one of taskId or identifier.' };
+  if (ref.taskId) return { taskId: ref.taskId };
+  return resolveTaskIdentifier(userId, ref.identifier!, ref);
+}
+
+/** Whether every label belongs to the workspace (a label from elsewhere counts as unknown). */
+async function labelsInWorkspace(labelIds: string[], workspaceId: string): Promise<boolean> {
+  if (labelIds.length === 0) return true;
+  const found = await db
+    .select({ id: label.id })
+    .from(label)
+    .where(and(eq(label.workspaceId, workspaceId), inArray(label.id, labelIds)));
+  return found.length === labelIds.length;
+}
+
+/** First and last status columns of a project (default column first if one is marked). */
+async function projectColumns(projectId: string) {
+  const rows = await db
+    .select({ id: taskStatus.id, name: taskStatus.name, isDefault: taskStatus.isDefault })
+    .from(taskStatus)
+    .where(eq(taskStatus.projectId, projectId))
+    .orderBy(asc(taskStatus.order));
+  if (rows.length === 0) return null;
+  return { open: rows.find((r) => r.isDefault) ?? rows[0], done: rows[rows.length - 1] };
 }
 
 export function createTideMcpServer(actor: McpActor): McpServer {
@@ -448,26 +494,14 @@ export function createTideMcpServer(actor: McpActor): McpServer {
       description:
         'Get full details of a task including description, assignees, labels, checklist items, and comments. ' +
         'Pass taskId, or identifier (e.g. "NP-12") with an optional workspace when the same key exists in several workspaces.',
-      inputSchema: {
-        taskId: z.uuid().optional().describe('Task UUID'),
-        identifier: z.string().trim().max(20).optional().describe('Task identifier shown in Tide, e.g. "NP-12"'),
-        workspaceId: z.uuid().optional().describe('Narrows identifier lookup to one workspace'),
-        workspaceSlug: z.string().min(1).optional().describe('Narrows identifier lookup to one workspace'),
-      },
+      inputSchema: taskRefInput,
       annotations: { readOnlyHint: true },
     },
-    async ({ taskId: taskIdInput, identifier, workspaceId, workspaceSlug }) =>
+    async (ref) =>
       runTool(async () => {
-        if (!taskIdInput === !identifier) {
-          return fail('Provide exactly one of taskId or identifier.');
-        }
-        let taskId = taskIdInput;
-        if (identifier) {
-          const resolved = await resolveTaskIdentifier(actor.userId, identifier, { workspaceId, workspaceSlug });
-          if ('error' in resolved) return fail(resolved.error);
-          taskId = resolved.taskId;
-        }
-        const ctx = await requireTaskAccessForUser(actor.userId, taskId!, { allowGuests: true });
+        const resolved = await resolveTaskRef(actor.userId, ref);
+        if ('error' in resolved) return fail(resolved.error);
+        const ctx = await requireTaskAccessForUser(actor.userId, resolved.taskId, { allowGuests: true });
 
         const [statusRow, assignees, labels, checklist, comments] = await Promise.all([
           db
@@ -548,6 +582,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         dueHasTime: z.boolean().optional().describe('Whether dueDate includes a specific time'),
         internal: z.boolean().optional().default(false).describe('Hide task from client guests'),
         assigneeIds: z.array(z.string().min(1).max(64)).max(50).optional().describe('User IDs to assign'),
+        labelIds: z.array(z.uuid()).max(MAX_LABELS_PER_TASK).optional().describe('Workspace label UUIDs to add'),
         checklistTitles: z
           .array(z.string().trim().min(1).max(255))
           .max(MAX_CHECKLIST_ITEMS)
@@ -583,6 +618,10 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         if (uniqueAssignees.length > 0) {
           await assertWorkspaceMembers(uniqueAssignees, ctx.workspace.id);
         }
+        const uniqueLabels = [...new Set(args.labelIds ?? [])];
+        if (!(await labelsInWorkspace(uniqueLabels, ctx.workspace.id))) {
+          return fail('Unknown label for this workspace.');
+        }
 
         const order = await nextOrderInColumn(ctx.project.id, resolvedStatusId);
         const number = await allocateTaskNumbers(ctx.project.id, 1);
@@ -608,6 +647,10 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           await db.insert(taskAssignee).values(
             uniqueAssignees.map((uid) => ({ taskId: created.id, userId: uid })),
           );
+        }
+
+        if (uniqueLabels.length > 0) {
+          await db.insert(taskLabel).values(uniqueLabels.map((labelId) => ({ taskId: created.id, labelId })));
         }
 
         if (args.checklistTitles && args.checklistTitles.length > 0) {
@@ -783,9 +826,10 @@ export function createTideMcpServer(actor: McpActor): McpServer {
     {
       title: 'Update Task',
       description:
-        'Update a task’s title, description, status column, priority, startDate, dueDate, visibility, or assignees.',
+        'Update a task’s title, description, status column, priority, startDate, dueDate, visibility, assignees, or labels. ' +
+        'Pass taskId or identifier (e.g. "NP-12").',
       inputSchema: {
-        taskId: z.uuid().describe('Task UUID'),
+        ...taskRefInput,
         title: z.string().trim().min(1).max(255).optional(),
         description: z.string().trim().max(MAX_DESCRIPTION_LENGTH).nullable().optional(),
         statusId: z.uuid().optional(),
@@ -795,12 +839,19 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         dueHasTime: z.boolean().optional(),
         internal: z.boolean().optional(),
         assigneeIds: z.array(z.string().min(1).max(64)).max(50).optional().describe('Replaces current assignees'),
+        labelIds: z
+          .array(z.uuid())
+          .max(MAX_LABELS_PER_TASK)
+          .optional()
+          .describe('Replaces current labels (workspace label UUIDs from get_project or manage_labels)'),
       },
       annotations: { destructiveHint: false, idempotentHint: true },
     },
     async (args) =>
       runTool(async () => {
-        const ctx = await requireTaskAccessForUser(actor.userId, args.taskId);
+        const resolved = await resolveTaskRef(actor.userId, args);
+        if ('error' in resolved) return fail(resolved.error);
+        const ctx = await requireTaskAccessForUser(actor.userId, resolved.taskId);
 
         if (args.statusId) {
           await assertStatusInProject(args.statusId, ctx.project.id);
@@ -845,8 +896,20 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         }
         if (args.internal !== undefined) updates.internal = args.internal;
 
-        if (Object.keys(updates).length === 0 && args.assigneeIds === undefined) {
+        if (Object.keys(updates).length === 0 && args.assigneeIds === undefined && args.labelIds === undefined) {
           return fail('Provide at least one field to update.');
+        }
+
+        // Checked before any write, so a bad label changes nothing.
+        const uniqueLabels = [...new Set(args.labelIds ?? [])];
+        if (!(await labelsInWorkspace(uniqueLabels, ctx.workspace.id))) {
+          return fail('Unknown label for this workspace.');
+        }
+        if (args.labelIds !== undefined) {
+          await db.delete(taskLabel).where(eq(taskLabel.taskId, ctx.task.id));
+          if (uniqueLabels.length > 0) {
+            await db.insert(taskLabel).values(uniqueLabels.map((labelId) => ({ taskId: ctx.task.id, labelId })));
+          }
         }
 
         if (args.assigneeIds !== undefined) {
@@ -939,17 +1002,20 @@ export function createTideMcpServer(actor: McpActor): McpServer {
     'add_comment',
     {
       title: 'Add Task Comment',
-      description: 'Post a comment on a task (team comments default to internal; guest comments are client-visible).',
+      description:
+        'Post a comment on a task, by taskId or identifier (team comments default to internal; guest comments are client-visible).',
       inputSchema: {
-        taskId: z.uuid().describe('Task UUID'),
+        ...taskRefInput,
         body: z.string().trim().min(1).max(2000).describe('Comment body (Markdown supported)'),
         clientVisible: z.boolean().optional().default(false).describe('Whether client guests can see this comment'),
       },
       annotations: { destructiveHint: false },
     },
-    async ({ taskId, body, clientVisible }) =>
+    async ({ body, clientVisible, ...ref }) =>
       runTool(async () => {
-        const ctx = await requireTaskAccessForUser(actor.userId, taskId, { allowGuests: true });
+        const resolved = await resolveTaskRef(actor.userId, ref);
+        if ('error' in resolved) return fail(resolved.error);
+        const ctx = await requireTaskAccessForUser(actor.userId, resolved.taskId, { allowGuests: true });
         await enforceRateLimit('comments', actor.userId);
 
         const visible = ctx.role === 'guest' ? true : clientVisible;
@@ -1225,6 +1291,356 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           tasks: tasks.slice(0, limit),
           projects: projects.slice(0, limit),
           comments: comments.slice(0, limit),
+        });
+      }),
+  );
+
+  // 13. complete_task
+  server.registerTool(
+    'complete_task',
+    {
+      title: 'Complete or Reopen Task',
+      description:
+        "Mark a task done by moving it to its project's last column, or reopen it (reopen: true) into the default column. " +
+        'Pass taskId or identifier (e.g. "NP-12").',
+      inputSchema: {
+        ...taskRefInput,
+        reopen: z.boolean().optional().default(false).describe('Move the task back to the default column instead'),
+      },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    async ({ reopen, ...ref }) =>
+      runTool(async () => {
+        const resolved = await resolveTaskRef(actor.userId, ref);
+        if ('error' in resolved) return fail(resolved.error);
+        const ctx = await requireTaskAccessForUser(actor.userId, resolved.taskId);
+
+        const columns = await projectColumns(ctx.project.id);
+        if (!columns) return fail('Project has no status columns.');
+        const target = reopen ? columns.open : columns.done;
+        const identifier = formatTaskId(ctx.project.key, ctx.task.number);
+
+        if (!reopen && ctx.task.statusId === columns.done.id) {
+          return ok({ identifier, changed: false, status: { id: target.id, name: target.name }, message: 'Task is already done.' });
+        }
+        if (reopen && ctx.task.statusId !== columns.done.id) {
+          return ok({ identifier, changed: false, status: { id: ctx.task.statusId }, message: 'Task is already open.' });
+        }
+
+        const order = await nextOrderInColumn(ctx.project.id, target.id);
+        await db
+          .update(task)
+          .set({ statusId: target.id, order })
+          .where(and(eq(task.id, ctx.task.id), eq(task.projectId, ctx.project.id)));
+
+        await insertActivity({
+          workspaceId: ctx.workspace.id,
+          actorId: actor.userId,
+          action: 'task.status_changed',
+          projectId: ctx.project.id,
+          taskId: ctx.task.id,
+          metadata: { taskTitle: ctx.task.title },
+        });
+
+        return ok({ identifier, changed: true, status: { id: target.id, name: target.name } });
+      }),
+  );
+
+  // 14. delete_task
+  server.registerTool(
+    'delete_task',
+    {
+      title: 'Delete Task',
+      description:
+        'Permanently delete a task with its comments, checklist and files. This cannot be undone. ' +
+        'Pass taskId or identifier (e.g. "NP-12").',
+      inputSchema: taskRefInput,
+      annotations: { destructiveHint: true },
+    },
+    async (ref) =>
+      runTool(async () => {
+        const resolved = await resolveTaskRef(actor.userId, ref);
+        if ('error' in resolved) return fail(resolved.error);
+        const ctx = await requireTaskAccessForUser(actor.userId, resolved.taskId);
+
+        await db.delete(task).where(and(eq(task.id, ctx.task.id), eq(task.projectId, ctx.project.id)));
+        await insertActivity({
+          workspaceId: ctx.workspace.id,
+          actorId: actor.userId,
+          action: 'task.deleted',
+          projectId: ctx.project.id,
+          taskId: null,
+          metadata: { taskTitle: ctx.task.title },
+        });
+
+        return ok({ deleted: true, identifier: formatTaskId(ctx.project.key, ctx.task.number), title: ctx.task.title });
+      }),
+  );
+
+  // 15. manage_labels
+  server.registerTool(
+    'manage_labels',
+    {
+      title: 'Manage Labels',
+      description:
+        'List, create, rename/recolor, or delete workspace labels. Labels are shared by every project in a workspace; ' +
+        'put them on tasks with update_task labelIds. Deleting needs owner or admin.',
+      inputSchema: {
+        action: z.enum(['list', 'create', 'update', 'delete']).describe('Label operation'),
+        workspaceId: z.uuid().optional().describe('Workspace (for list and create)'),
+        workspaceSlug: z.string().min(1).optional().describe('Workspace (for list and create)'),
+        labelId: z.uuid().optional().describe('Label UUID (for update and delete)'),
+        name: z.string().trim().min(1).max(40).optional().describe('Label name (create, update)'),
+        color: z.enum(STATUS_COLOR_KEYS).nullable().optional().describe('Label color (create, update)'),
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ action, workspaceId, workspaceSlug, labelId, name, color }) =>
+      runTool(async () => {
+        if (action === 'list' || action === 'create') {
+          if (!workspaceId && !workspaceSlug) return fail('Provide either workspaceId or workspaceSlug.');
+          const ctx = await requireWorkspaceMemberForUser(actor.userId, { workspaceId, workspaceSlug });
+
+          if (action === 'list') {
+            const labels = await db
+              .select({ id: label.id, name: label.name, color: label.color })
+              .from(label)
+              .where(eq(label.workspaceId, ctx.workspace.id))
+              .orderBy(asc(label.name));
+            return ok({ workspace: ctx.workspace, labels });
+          }
+
+          if (!name) return fail('action="create" requires name.');
+          const [{ n }] = await db.select({ n: count() }).from(label).where(eq(label.workspaceId, ctx.workspace.id));
+          if (n >= MAX_LABELS_PER_WORKSPACE) {
+            return fail(`A workspace can have up to ${MAX_LABELS_PER_WORKSPACE} labels. Delete one you no longer use.`);
+          }
+          try {
+            const [created] = await db
+              .insert(label)
+              .values({ workspaceId: ctx.workspace.id, name, color: color ?? null })
+              .returning({ id: label.id, name: label.name, color: label.color });
+            return ok({ label: created });
+          } catch (error) {
+            if (isUniqueViolation(error)) return fail(`There's already a label called "${name}".`);
+            throw error;
+          }
+        }
+
+        if (!labelId) return fail(`action="${action}" requires labelId.`);
+        const [row] = await db
+          .select({ workspaceId: label.workspaceId })
+          .from(label)
+          .where(eq(label.id, labelId))
+          .limit(1);
+        if (!row) return fail('Not found or insufficient permissions.');
+
+        if (action === 'delete') {
+          await requireWorkspaceMemberForUser(actor.userId, { workspaceId: row.workspaceId }, { roles: ['owner', 'admin'] });
+          await db.delete(label).where(eq(label.id, labelId));
+          return ok({ deleted: true, labelId });
+        }
+
+        await requireWorkspaceMemberForUser(actor.userId, { workspaceId: row.workspaceId });
+        if (name === undefined && color === undefined) return fail('Provide name and/or color to update.');
+        try {
+          const [updated] = await db
+            .update(label)
+            .set({ ...(name !== undefined && { name }), ...(color !== undefined && { color }) })
+            .where(eq(label.id, labelId))
+            .returning({ id: label.id, name: label.name, color: label.color });
+          return ok({ label: updated });
+        } catch (error) {
+          if (name && isUniqueViolation(error)) return fail(`There's already a label called "${name}".`);
+          throw error;
+        }
+      }),
+  );
+
+  // 16. list_activity
+  server.registerTool(
+    'list_activity',
+    {
+      title: 'List Activity',
+      description:
+        'Recent activity, newest first: for one task (taskId or identifier), one project (projectId), or a whole workspace. ' +
+        'Page back with the returned nextCursor as before.',
+      inputSchema: {
+        ...taskRefInput,
+        projectId: z.uuid().optional().describe('Only this project'),
+        actorId: z.string().min(1).max(64).optional().describe('Only actions by this user'),
+        before: z.iso.datetime().optional().describe('Cursor: only activity older than this time'),
+        limit: z.number().int().min(1).max(MAX_ACTIVITY_PAGE).optional().default(30).describe('Max entries (default 30)'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ projectId, actorId, before, limit, ...ref }) =>
+      runTool(async () => {
+        const conditions = [];
+        let scope: Record<string, unknown>;
+
+        if (ref.taskId || ref.identifier) {
+          const resolved = await resolveTaskRef(actor.userId, ref);
+          if ('error' in resolved) return fail(resolved.error);
+          const ctx = await requireTaskAccessForUser(actor.userId, resolved.taskId, { allowGuests: true });
+          conditions.push(eq(activityLog.taskId, ctx.task.id));
+          // A client could learn about internal comments or files from these.
+          if (ctx.role === 'guest') conditions.push(notInArray(activityLog.action, GUEST_HIDDEN_TASK_ACTIONS));
+          scope = { task: formatTaskId(ctx.project.key, ctx.task.number) };
+        } else if (projectId) {
+          // Project and workspace feeds are for the team, as in the app.
+          const ctx = await requireProjectAccessForUser(actor.userId, projectId);
+          conditions.push(eq(activityLog.workspaceId, ctx.workspace.id), eq(activityLog.projectId, ctx.project.id));
+          scope = { project: { id: ctx.project.id, name: ctx.project.name } };
+        } else if (ref.workspaceId || ref.workspaceSlug) {
+          const ctx = await requireWorkspaceMemberForUser(actor.userId, {
+            workspaceId: ref.workspaceId,
+            workspaceSlug: ref.workspaceSlug,
+          });
+          conditions.push(eq(activityLog.workspaceId, ctx.workspace.id));
+          scope = { workspace: ctx.workspace };
+        } else {
+          return fail('Provide a task (taskId or identifier), a projectId, or a workspace.');
+        }
+
+        if (actorId) conditions.push(eq(activityLog.actorId, actorId));
+        if (before) conditions.push(lt(activityLog.createdAt, new Date(before)));
+
+        const rows = await db
+          .select({
+            id: activityLog.id,
+            action: activityLog.action,
+            metadata: activityLog.metadata,
+            createdAt: activityLog.createdAt,
+            taskId: activityLog.taskId,
+            projectId: activityLog.projectId,
+            actorId: userTable.id,
+            actorName: userTable.name,
+          })
+          .from(activityLog)
+          .innerJoin(userTable, eq(userTable.id, activityLog.actorId))
+          .where(and(...conditions))
+          .orderBy(desc(activityLog.createdAt))
+          .limit(limit + 1);
+
+        const hasMore = rows.length > limit;
+        const items = hasMore ? rows.slice(0, limit) : rows;
+        return ok({
+          ...scope,
+          count: items.length,
+          nextCursor: hasMore ? new Date(items[items.length - 1].createdAt).toISOString() : null,
+          activity: items,
+        });
+      }),
+  );
+
+  // 17. create_project
+  server.registerTool(
+    'create_project',
+    {
+      title: 'Create Project',
+      description:
+        'Create an empty project in a workspace with To Do, In Progress and Done columns. ' +
+        'Its task key (e.g. "NP") comes from the name. Team members only.',
+      inputSchema: {
+        workspaceId: z.uuid().optional().describe('Workspace UUID'),
+        workspaceSlug: z.string().min(1).optional().describe('Workspace URL slug'),
+        name: z.string().trim().min(1).max(100).describe('Project name'),
+        description: z.string().trim().max(500).optional().describe('Short description'),
+      },
+      annotations: { destructiveHint: false },
+    },
+    async ({ workspaceId, workspaceSlug, name, description }) =>
+      runTool(async () => {
+        if (!workspaceId && !workspaceSlug) return fail('Provide either workspaceId or workspaceSlug.');
+        const ctx = await requireWorkspaceMemberForUser(actor.userId, { workspaceId, workspaceSlug });
+
+        const projectId = crypto.randomUUID();
+        const key = await resolveUniqueProjectKey(ctx.workspace.id, name);
+        // One batch (a transaction): a project never exists without its columns.
+        const [[created], statuses] = await db.batch([
+          db
+            .insert(project)
+            .values({ id: projectId, name, key, description: description || null, workspaceId: ctx.workspace.id })
+            .returning({ id: project.id, name: project.name, key: project.key, description: project.description }),
+          db
+            .insert(taskStatus)
+            .values([
+              { name: 'To Do', order: 1, projectId, isDefault: true },
+              { name: 'In Progress', order: 2, projectId },
+              { name: 'Done', order: 3, projectId },
+            ])
+            .returning({ id: taskStatus.id, name: taskStatus.name, order: taskStatus.order }),
+        ]);
+
+        await insertActivity({
+          workspaceId: ctx.workspace.id,
+          actorId: actor.userId,
+          action: 'project.created',
+          projectId,
+          metadata: { projectName: name },
+        });
+
+        return ok({ project: created, workspace: ctx.workspace, statuses });
+      }),
+  );
+
+  // 18. list_members
+  server.registerTool(
+    'list_members',
+    {
+      title: 'List Members',
+      description:
+        "People in a workspace with their roles (owner, admin, member, guest), and for guests the projects shared with them. " +
+        'Use the userId values for assigneeIds. Team members only.',
+      inputSchema: {
+        workspaceId: z.uuid().optional().describe('Workspace UUID'),
+        workspaceSlug: z.string().min(1).optional().describe('Workspace URL slug'),
+        includeGuests: z.boolean().optional().default(true).describe('Include client guests (default true)'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, workspaceSlug, includeGuests }) =>
+      runTool(async () => {
+        if (!workspaceId && !workspaceSlug) return fail('Provide either workspaceId or workspaceSlug.');
+        const ctx = await requireWorkspaceMemberForUser(actor.userId, { workspaceId, workspaceSlug });
+
+        const conditions = [eq(member.workspaceId, ctx.workspace.id)];
+        if (!includeGuests) conditions.push(ne(member.role, 'guest'));
+        const rows = await db
+          .select({
+            userId: userTable.id,
+            name: userTable.name,
+            email: userTable.email,
+            role: member.role,
+            joinedAt: member.createdAt,
+          })
+          .from(member)
+          .innerJoin(userTable, eq(userTable.id, member.userId))
+          .where(and(...conditions))
+          .orderBy(asc(userTable.name));
+
+        const guestIds = rows.filter((r) => r.role === 'guest').map((r) => r.userId);
+        const shared = guestIds.length
+          ? await db
+              .select({ userId: projectGuest.userId, projectId: project.id, projectName: project.name })
+              .from(projectGuest)
+              .innerJoin(project, eq(project.id, projectGuest.projectId))
+              .where(and(eq(project.workspaceId, ctx.workspace.id), inArray(projectGuest.userId, guestIds)))
+          : [];
+        const sharedByGuest = new Map<string, { id: string; name: string }[]>();
+        for (const s of shared) {
+          const list = sharedByGuest.get(s.userId) ?? [];
+          list.push({ id: s.projectId, name: s.projectName });
+          sharedByGuest.set(s.userId, list);
+        }
+
+        return ok({
+          workspace: ctx.workspace,
+          count: rows.length,
+          members: rows.map((r) =>
+            r.role === 'guest' ? { ...r, sharedProjects: sharedByGuest.get(r.userId) ?? [] } : r,
+          ),
         });
       }),
   );
