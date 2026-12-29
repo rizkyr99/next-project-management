@@ -1,20 +1,16 @@
 'use server';
 
-import { and, asc, eq, exists, isNull, max, ne, not, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, isNull, ne, not } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
 import {
-  activityLog,
-  attachment,
   checklistItem,
-  notification,
   project,
   task,
   taskAssignee,
   taskApproval,
   taskLabel,
-  taskStatus,
 } from '@/db/schema';
 import { insertActivity } from '@/lib/activity';
 import { lockTask } from '@/lib/task-lock';
@@ -22,7 +18,7 @@ import { allocateTaskNumbers } from '@/lib/task-number';
 import { followQuietly } from '@/lib/followers';
 import { projectPath, requireTaskAccess, toActionError, type ActionResult } from '@/lib/authz';
 import { enforceRateLimit } from '@/lib/rate-limit';
-import { taskHref } from './task-link';
+import { moveTaskToProject, nextOrderInStatus } from './move';
 
 /**
  * I2: duplicating a task, and moving one to another project in the same
@@ -32,10 +28,7 @@ import { taskHref } from './task-link';
 const taskIdSchema = z.object({ taskId: z.string().min(1).max(64) });
 const moveSchema = taskIdSchema.extend({ projectId: z.string().min(1).max(64) });
 
-const nextOrder = async (statusId: string) => {
-  const [{ top }] = await db.select({ top: max(task.order) }).from(task).where(eq(task.statusId, statusId));
-  return (top ?? 0) + 1;
-};
+const nextOrder = nextOrderInStatus;
 
 /**
  * A copy at the end of the same column, with the description, priority,
@@ -134,71 +127,12 @@ export async function moveTask(input: {
   try {
     const parsed = moveSchema.parse(input);
     const ctx = await requireTaskAccess(parsed.taskId);
-    if (parsed.projectId === ctx.project.id) return { error: 'The task is already in that project.' };
+    const moved = await moveTaskToProject(ctx, parsed.projectId, ctx.session.user.id);
+    if ('error' in moved) return { error: moved.error };
 
-    const [[target], [from]] = await Promise.all([
-      db
-        .select({ id: project.id, name: project.name })
-        .from(project)
-        .where(and(eq(project.id, parsed.projectId), eq(project.workspaceId, ctx.workspace.id), isNull(project.archivedAt)))
-        .limit(1),
-      db
-        .select({ name: project.name, column: taskStatus.name })
-        .from(project)
-        .innerJoin(taskStatus, eq(taskStatus.id, ctx.task.statusId))
-        .where(eq(project.id, ctx.project.id))
-        .limit(1),
-    ]);
-    if (!target) return { error: 'That project isn’t available. Pick another one.' };
-
-    const columns = await db
-      .select({ id: taskStatus.id, name: taskStatus.name, isDefault: taskStatus.isDefault })
-      .from(taskStatus)
-      .where(eq(taskStatus.projectId, target.id))
-      .orderBy(asc(taskStatus.order));
-    const column =
-      columns.find((c) => c.name.trim().toLowerCase() === from?.column.trim().toLowerCase()) ??
-      columns.find((c) => c.isDefault) ??
-      columns[0];
-    if (!column) return { error: 'That project has no columns yet.' };
-
-    const href = taskHref(ctx.workspace.slug, target.id, ctx.task.id);
-    // Files, notifications and history follow, so their links keep working;
-    // but only if this move is the one that moved the task. If another move
-    // got there first, the task update matches nothing, and neither do these.
-    const movedHere = and(
-      eq(task.id, ctx.task.id),
-      eq(task.projectId, target.id),
-      eq(task.statusId, column.id),
-    );
-    const isMoved = exists(db.select({ one: sql`1` }).from(task).where(movedHere));
-    const movedNumber = await allocateTaskNumbers(target.id, 1);
-    const [updated] = await db.batch([
-      db
-        .update(task)
-        .set({ projectId: target.id, statusId: column.id, order: await nextOrder(column.id), number: movedNumber })
-        .where(and(eq(task.id, ctx.task.id), eq(task.projectId, ctx.project.id)))
-        .returning({ id: task.id }),
-      db.update(attachment).set({ projectId: target.id }).where(and(eq(attachment.taskId, ctx.task.id), isMoved)),
-      db
-        .update(notification)
-        .set({ projectId: target.id, href })
-        .where(and(eq(notification.taskId, ctx.task.id), isMoved)),
-      db.update(activityLog).set({ projectId: target.id }).where(and(eq(activityLog.taskId, ctx.task.id), isMoved)),
-    ]);
-    if (updated.length === 0) return { error: 'That task was just moved. Open it again and retry.' };
-
-    await insertActivity({
-      workspaceId: ctx.workspace.id,
-      actorId: ctx.session.user.id,
-      action: 'task.moved',
-      projectId: target.id,
-      taskId: ctx.task.id,
-      metadata: { taskTitle: ctx.task.title, fromProject: from?.name ?? '', toProject: target.name },
-    });
     revalidatePath(projectPath(ctx.workspace.slug, ctx.project.id));
-    revalidatePath(projectPath(ctx.workspace.slug, target.id));
-    return { projectId: target.id, projectName: target.name, column: column.name };
+    revalidatePath(projectPath(ctx.workspace.slug, moved.projectId));
+    return { projectId: moved.projectId, projectName: moved.projectName, column: moved.column };
   } catch (error) {
     return toActionError(error, 'Could not move the task.');
   }

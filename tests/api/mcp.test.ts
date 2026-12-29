@@ -169,7 +169,7 @@ describe('MCP route authentication & HTTP semantics', () => {
 });
 
 describe('MCP protocol tool discovery & execution', () => {
-  it('handles initialize and lists all 18 Tide tools', async () => {
+  it('handles initialize and lists all 23 Tide tools', async () => {
     mockSelect.mockReturnValueOnce(chain([validUser]));
     const initRes = await POST(
       mcpPostRequest(
@@ -203,6 +203,7 @@ describe('MCP protocol tool discovery & execution', () => {
     expect(names).toEqual([
       'add_comment',
       'bulk_create_tasks',
+      'bulk_update_tasks',
       'complete_task',
       'create_project',
       'create_task',
@@ -213,11 +214,15 @@ describe('MCP protocol tool discovery & execution', () => {
       'list_members',
       'list_projects',
       'list_tasks',
+      'list_templates',
       'list_workspaces',
       'manage_checklist',
+      'manage_columns',
       'manage_labels',
+      'move_task',
       'my_tasks',
       'search',
+      'update_project',
       'update_task',
     ]);
   });
@@ -667,13 +672,17 @@ describe('workspace tools', () => {
       .mockReturnValueOnce(chain([wsRow()]))
       .mockReturnValueOnce(chain([{ key: 'WEB' }])); // existing keys
     mockBatch.mockResolvedValueOnce([
-      [{ id: 'proj-new', name: 'Website', key: 'WE', description: null }],
-      [{ id: 'st-1', name: 'To Do', order: 1 }],
+      [{ id: 'proj-new', name: 'Website', key: 'WE', description: null, shareToken: 'secret' }],
+      [],
     ]);
+    mockSelect
+      .mockReturnValueOnce(chain([{ id: 'st-1', name: 'To Do', order: 1, isDefault: true }]))
+      .mockReturnValueOnce(chain([{ tasks: 0 }]));
 
     const result = await callTool('create_project', { workspaceSlug: 'acme', name: 'Website' });
     expect(result.isError).toBe(false);
-    expect(result.json().project).toMatchObject({ id: 'proj-new', name: 'Website' });
+    expect(result.json().project).toEqual({ id: 'proj-new', name: 'Website', key: 'WE', description: null });
+    expect(result.text).not.toContain('secret');
     expect(mockBatch).toHaveBeenCalledTimes(1);
   });
 
@@ -692,5 +701,180 @@ describe('workspace tools', () => {
     const body = (await callTool('list_members', { workspaceSlug: 'acme' })).json();
     expect(body.members[0].sharedProjects).toBeUndefined();
     expect(body.members[1].sharedProjects).toEqual([{ id: 'proj-1', name: 'Website' }]);
+  });
+});
+
+describe('project setup and bulk tools', () => {
+  const P = '11111111-1111-4111-8111-111111111111';
+  const S1 = '22222222-2222-4222-8222-222222222222';
+  const S2 = '33333333-3333-4333-8333-333333333333';
+  const projectRow = (overrides: Record<string, unknown> = {}) => ({
+    projectId: P,
+    projectKey: 'NP',
+    projectName: 'Website',
+    projectDescription: null,
+    projectStatus: null,
+    projectClientName: null,
+    projectDeadline: null,
+    projectArchivedAt: null,
+    workspaceId: 'ws-1',
+    workspaceSlug: 'acme',
+    role: 'member',
+    shared: null,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    mockInsert.mockReturnValue(chain([]));
+    mockUpdate.mockReturnValue(chain([{ id: P }]));
+    mockDelete.mockReturnValue(chain([]));
+    mockBatch.mockResolvedValue([]);
+  });
+
+  /** Selects after the queued ones: the row lock and in-batch checks, built but not awaited alone. */
+  const batchSelects = () => mockSelect.mockReturnValue(chain([]));
+
+  it('update_project renames and archives, recording both', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: P, name: 'Site', archivedAt: new Date() }]));
+
+    const result = await callTool('update_project', { projectId: P, name: 'Site', archived: true });
+    expect(result.isError).toBe(false);
+    expect(mockUpdate).toHaveBeenCalledTimes(2);
+    expect(mockInsert).toHaveBeenCalledTimes(2); // project.updated + project.archived
+  });
+
+  it('update_project needs a change', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser])).mockReturnValueOnce(chain([projectRow()]));
+    const result = await callTool('update_project', { projectId: P });
+    expect(result.text).toBe('Provide at least one field to update.');
+  });
+
+  it('update_project refuses a client guest', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow({ role: 'guest', shared: P })]));
+    const result = await callTool('update_project', { projectId: P, archived: true });
+    expect(result.isError).toBe(true);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("manage_columns won't delete a column with tasks without moveTasksTo", async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([{ id: S1, isDefault: false, projectId: P }]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: S1 }, { id: S2 }])) // columns
+      .mockReturnValueOnce(chain([{ id: 't-1' }])); // tasks in the column
+
+    const result = await callTool('manage_columns', { action: 'delete', statusId: S1 });
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe("Choose a column to move this column's tasks to.");
+    expect(mockBatch).not.toHaveBeenCalled();
+  });
+
+  it('manage_columns add needs projectId', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser]));
+    const result = await callTool('manage_columns', { action: 'add', name: 'Review' });
+    expect(result.text).toBe('action="add" requires projectId.');
+  });
+
+  it('list_templates includes the built-in templates', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([{ id: 'ws-1', slug: 'acme', name: 'Acme', role: 'member' }]))
+      .mockReturnValueOnce(chain([]));
+    const body = (await callTool('list_templates', { workspaceSlug: 'acme' })).json();
+    expect(body.builtin.map((t: { id: string }) => t.id)).toContain('builtin:website');
+    expect(body.saved).toEqual([]);
+  });
+
+  it('move_task refuses the same project', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser])).mockReturnValueOnce(chain([taskAccessRow({ projectId: P })]));
+    const result = await callTool('move_task', { taskId: '11111111-1111-4111-8111-111111111111', targetProjectId: P });
+    expect(result.text).toBe('The task is already in that project.');
+  });
+
+  it('bulk_update_tasks needs exactly one way to pick tasks', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser]));
+    const result = await callTool('bulk_update_tasks', { projectId: P, priority: 'high' });
+    expect(result.text).toBe('Provide exactly one of taskIds, identifiers, or fromStatusId.');
+  });
+
+  it("bulk_update_tasks rejects another project's identifier", async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser])).mockReturnValueOnce(chain([projectRow()]));
+    const result = await callTool('bulk_update_tasks', { projectId: P, identifiers: ['NP-1', 'WEB-2'], priority: 'high' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('"WEB-2"');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('bulk_update_tasks stops when some tasks are missing', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: 't-1', number: 1, title: 'A', statusId: S1, startDate: null }]));
+    const result = await callTool('bulk_update_tasks', { projectId: P, identifiers: ['NP-1', 'NP-2'], priority: 'high' });
+    expect(result.text).toBe('Found 1 of 2 tasks in this project. Check the IDs.');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('bulk_update_tasks moves a column and logs only tasks that changed column', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: S2 }])) // statusId belongs to the project
+      .mockReturnValueOnce(chain([{ id: S1 }])) // fromStatusId belongs to the project
+      .mockReturnValueOnce(
+        chain([
+          { id: 't-1', number: 1, title: 'A', statusId: S1, startDate: null },
+          { id: 't-2', number: 2, title: 'B', statusId: S1, startDate: null },
+        ]),
+      );
+
+    batchSelects();
+
+    const result = await callTool('bulk_update_tasks', { projectId: P, fromStatusId: S1, statusId: S2 });
+    expect(result.isError).toBe(false);
+    expect(result.json()).toMatchObject({ count: 2, tasks: [{ identifier: 'NP-1' }, { identifier: 'NP-2' }] });
+    // Lock, membership check, update: one transaction.
+    expect(mockBatch).toHaveBeenCalledTimes(1);
+    expect(mockBatch.mock.calls[0][0]).toHaveLength(3);
+    expect(mockInsert).toHaveBeenCalledTimes(1); // the activity entries
+  });
+
+  it('bulk_update_tasks counts NP-1 and NP-01 as one task', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: 't-1', number: 1, title: 'A', statusId: S1, startDate: null }]));
+    batchSelects();
+    const result = await callTool('bulk_update_tasks', { projectId: P, identifiers: ['NP-1', 'np-01'], priority: 'high' });
+    expect(result.isError).toBe(false);
+    expect(result.json().count).toBe(1);
+  });
+
+  it('bulk_update_tasks refuses a due date before a task starts', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: 't-1', number: 4, title: 'A', statusId: S1, startDate: '2026-12-20' }]));
+    const result = await callTool('bulk_update_tasks', { projectId: P, identifiers: ['NP-4'], dueDate: '2026-12-10' });
+    expect(result.text).toBe('NP-4 starts on 2026-12-20, after that due date.');
+    expect(mockBatch).not.toHaveBeenCalled();
+  });
+
+  it('bulk_update_tasks reports a change made meanwhile and writes nothing', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: 't-1', number: 1, title: 'A', statusId: S1, startDate: null }]));
+    batchSelects();
+    mockBatch.mockRejectedValueOnce(Object.assign(new Error('division by zero'), { code: '22012' }));
+    const result = await callTool('bulk_update_tasks', { projectId: P, taskIds: ['44444444-4444-4444-8444-444444444444'], priority: 'low' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('Nothing was changed');
   });
 });
