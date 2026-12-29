@@ -329,7 +329,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Built-in OAuth 2.1 MCP server',
       mcpTitle: 'Manage projects directly from Claude, Gemini, Cursor or Antigravity',
       mcpBody:
-        'Connect your AI agents to Tide with standard OAuth login and 18 scoped tools to find your tasks, create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
+        'Connect your AI agents to Tide with standard OAuth login and 23 scoped tools to find your tasks, create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
       mcpCta: 'Explore Tide MCP',
       pricingHeading: 'Pricing',
       pricingSubtitle: `Start with ${TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a flat monthly plan from $${PRO.priceMonthly}/month with no per-seat fees.`,
@@ -523,7 +523,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           outcome: 'Updates the board and audit trail without ever leaving your editor.',
         },
       ],
-      toolsEyebrow: '18 built-in tools',
+      toolsEyebrow: '23 built-in tools',
       toolsTitle: 'Full project lifecycle over Streamable HTTP',
       tools: [
         { name: 'list_workspaces', desc: 'Discover workspaces the signed-in user belongs to.' },
@@ -542,7 +542,12 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         { name: 'delete_task', desc: 'Remove a task that is no longer needed.' },
         { name: 'manage_labels', desc: 'List, create, rename or delete workspace labels.' },
         { name: 'list_activity', desc: 'Read what changed recently in a task, project or workspace.' },
-        { name: 'create_project', desc: 'Start a new project with To Do, In Progress and Done columns.' },
+        { name: 'create_project', desc: 'Start a new project, empty or from a template.' },
+        { name: 'list_templates', desc: 'See the built-in and saved project templates.' },
+        { name: 'update_project', desc: 'Rename a project, set its client, deadline or health, or archive it.' },
+        { name: 'manage_columns', desc: 'Add, rename, reorder or delete board columns.' },
+        { name: 'move_task', desc: 'Move a task, with its history, to another project.' },
+        { name: 'bulk_update_tasks', desc: 'Move, reprioritize, assign or label many tasks at once.' },
         { name: 'list_members', desc: 'See who is in a workspace, their roles, and what clients can see.' },
       ],
       securityEyebrow: 'Security model',
@@ -676,7 +681,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           tag: 'AI & Integrations',
           title: 'Built-in OAuth 2.1 Remote MCP server',
           summary:
-            'Connect Claude, Gemini, Cursor or Antigravity directly to Tide over Streamable HTTP (/api/mcp) with standard OAuth 2.1 login and 18 scoped project management tools.',
+            'Connect Claude, Gemini, Cursor or Antigravity directly to Tide over Streamable HTTP (/api/mcp) with standard OAuth 2.1 login and 23 scoped project management tools.',
           highlights: [
             'Zero static API keys: standard browser OAuth login with PKCE and consent',
             'Bulk import entire sprint plans, update statuses, post comments and toggle checklists',
@@ -853,7 +858,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Server MCP OAuth 2.1 bawaan',
       mcpTitle: 'Kelola proyek langsung dari Claude, Gemini, Cursor, atau Antigravity',
       mcpBody:
-        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 18 tool terproteksi untuk mencari tugas Anda, membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
+        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 23 tool terproteksi untuk mencari tugas Anda, membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
       mcpCta: 'Pelajari Tide MCP',
       pricingHeading: 'Harga',
       pricingSubtitle: `Mulai dengan ${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu tetap di Free untuk tim hingga 3 orang, atau pilih paket flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan tanpa biaya per orang.`,
@@ -1047,7 +1052,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           outcome: 'Memperbarui board dan catatan tim tanpa pernah keluar dari editor kode Anda.',
         },
       ],
-      toolsEyebrow: '18 tool bawaan',
+      toolsEyebrow: '23 tool bawaan',
       toolsTitle: 'Siklus proyek lengkap lewat Streamable HTTP',
       tools: [
         { name: 'list_workspaces', desc: 'Melihat daftar workspace yang diikuti pengguna.' },
@@ -1066,7 +1071,12 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         { name: 'delete_task', desc: 'Menghapus tugas yang sudah tidak diperlukan.' },
         { name: 'manage_labels', desc: 'Melihat, membuat, mengganti nama, atau menghapus label workspace.' },
         { name: 'list_activity', desc: 'Membaca perubahan terbaru di tugas, proyek, atau workspace.' },
-        { name: 'create_project', desc: 'Membuat proyek baru dengan kolom To Do, In Progress, dan Done.' },
+        { name: 'create_project', desc: 'Membuat proyek baru, kosong atau dari template.' },
+        { name: 'list_templates', desc: 'Melihat template proyek bawaan dan yang tersimpan.' },
+        { name: 'update_project', desc: 'Mengganti nama proyek, klien, tenggat, atau status kesehatan, atau mengarsipkannya.' },
+        { name: 'manage_columns', desc: 'Menambah, mengganti nama, mengurutkan, atau menghapus kolom board.' },
+        { name: 'move_task', desc: 'Memindahkan tugas beserta riwayatnya ke proyek lain.' },
+        { name: 'bulk_update_tasks', desc: 'Memindahkan, mengubah prioritas, PIC, atau label banyak tugas sekaligus.' },
         { name: 'list_members', desc: 'Melihat anggota workspace, perannya, dan apa yang bisa dilihat klien.' },
       ],
       securityEyebrow: 'Model keamanan',
@@ -1200,7 +1210,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           tag: 'AI & Integrasi',
           title: 'Server MCP Remote OAuth 2.1 bawaan',
           summary:
-            'Hubungkan Claude, Gemini, Cursor, atau Antigravity langsung ke Tide melalui Streamable HTTP (/api/mcp) dengan login OAuth 2.1 standar dan 18 tool manajemen proyek.',
+            'Hubungkan Claude, Gemini, Cursor, atau Antigravity langsung ke Tide melalui Streamable HTTP (/api/mcp) dengan login OAuth 2.1 standar dan 23 tool manajemen proyek.',
           highlights: [
             'Tanpa API key statis: login browser OAuth standar dengan PKCE dan layar izin',
             'Impor massal rencana sprint, ubah status, kirim komentar, dan centang checklist',
