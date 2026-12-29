@@ -290,6 +290,7 @@ export async function sendTrialNotices(now = new Date()): Promise<TrialNoticeRes
           and w.${column} is null
           and u.email_verified
           and not coalesce(s.status in ('active', 'trialing', 'past_due') and s.plan in ('pro', 'studio'), false)
+          and not coalesce(w.plan_override in ('pro', 'studio') and (w.plan_override_ends_at is null or w.plan_override_ends_at > ${at}::timestamptz), false)
         for update of w skip locked
       )
       update workspace w

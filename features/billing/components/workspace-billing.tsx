@@ -28,10 +28,14 @@ import { toast } from 'sonner';
 
 export interface WorkspaceBillingProps {
   workspaceSlug: string;
-  /** What the workspace pays for ('pro' | 'studio' only with a subscription; a trial is shown separately). */
+  /** What the workspace pays for or is comped on ('pro' | 'studio'); a trial is shown separately. */
   plan: PlanName;
   /** E2: ISO date the Studio trial ends, while on one. */
   trialEndsOn: string | null;
+  /** Granted via an internal/admin plan override rather than Polar billing. */
+  comped?: boolean;
+  /** Optional ISO date when a time-limited complimentary plan ends. */
+  compEndsOn?: string | null;
   status: string | null;
   /** ISO date the paid period renews. */
   renewsOn: string | null;
@@ -46,7 +50,16 @@ const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
-function planDescription(plan: PlanName, renewsOn: string | null, trialEndsOn: string | null) {
+function planDescription(
+  plan: PlanName,
+  renewsOn: string | null,
+  trialEndsOn: string | null,
+  comped?: boolean,
+  compEndsOn?: string | null,
+) {
+  if (comped && isPaidPlan(plan)) {
+    return compEndsOn ? `Complimentary access until ${longDate(compEndsOn)}.` : 'Complimentary access, with no billing.';
+  }
   if (isPaidPlan(plan)) return renewsOn ? `Renews on ${longDate(renewsOn)}.` : 'Billed monthly.';
   if (trialEndsOn) {
     return `Every Studio feature is on until ${longDate(trialEndsOn)}, no card needed. Then the workspace moves to Free; nothing is deleted.`;
@@ -74,13 +87,25 @@ function featuresFor(target: PaidPlanName) {
  * Checkout and manages payment in Polar's customer portal.
  */
 export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
-  const { workspaceSlug, plan, trialEndsOn, status, renewsOn, teamMembers, guests, hasBillingAccount, isOwner } =
-    props;
+  const {
+    workspaceSlug,
+    plan,
+    trialEndsOn,
+    comped = false,
+    compEndsOn = null,
+    status,
+    renewsOn,
+    teamMembers,
+    guests,
+    hasBillingAccount,
+    isOwner,
+  } = props;
   const [isPending, startTransition] = useTransition();
   const [pendingPlan, setPendingPlan] = useState<PaidPlanName | null>(null);
   const [confirmPlan, setConfirmPlan] = useState<PaidPlanName | null>(null);
   const currentDetails = PLAN_DETAILS[plan];
   const free = PLAN_DETAILS.free;
+  const isBilledPlan = isPaidPlan(plan) && !comped;
 
   const go = (action: () => Promise<{ error?: string } | undefined | void>, fallback: string, target?: PaidPlanName) =>
     startTransition(async () => {
@@ -102,7 +127,7 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
     go(() => createCheckoutSession(workspaceSlug, target), 'Could not start checkout. Please try again.', target);
   const onUpgradeClick = (target: PaidPlanName) => {
     // Switching between paid tiers charges the saved card immediately, so confirm first.
-    if (isPaidPlan(plan)) setConfirmPlan(target);
+    if (isBilledPlan) setConfirmPlan(target);
     else upgrade(target);
   };
   const manage = () => go(() => createPortalSession(workspaceSlug), 'Could not open the billing portal. Please try again.');
@@ -132,10 +157,12 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
           <div className='flex items-start justify-between gap-4'>
             <div>
               <CardTitle>Current plan</CardTitle>
-              <CardDescription className='mt-1'>{planDescription(plan, renewsOn, trialEndsOn)}</CardDescription>
+              <CardDescription className='mt-1'>
+                {planDescription(plan, renewsOn, trialEndsOn, comped, compEndsOn)}
+              </CardDescription>
             </div>
             <Badge variant={isPaidPlan(plan) || trialEndsOn ? 'default' : 'secondary'}>
-              {trialEndsOn ? 'Studio trial' : currentDetails.name}
+              {trialEndsOn ? 'Studio trial' : comped && isPaidPlan(plan) ? `${currentDetails.name} · Complimentary` : currentDetails.name}
             </Badge>
           </div>
         </CardHeader>
@@ -151,13 +178,13 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
             <span className='text-muted-foreground'>Client guests</span>
             <span>{guests === 0 ? 'None' : `${guests}, free`}</span>
           </div>
-          {isPaidPlan(plan) && (
+          {isBilledPlan && (
             <div className='flex justify-between gap-4'>
               <span className='text-muted-foreground'>Monthly cost</span>
               <span>{usd(currentDetails.priceMonthly)} / month (flat)</span>
             </div>
           )}
-          {isPaidPlan(plan) && isOwner && hasBillingAccount && (
+          {isBilledPlan && isOwner && hasBillingAccount && (
             <Button variant='outline' onClick={manage} disabled={isPending}>
               Manage billing
             </Button>
@@ -207,7 +234,7 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
                       onClick={() => onUpgradeClick(target)}
                       disabled={isPending}>
                       {isPending && pendingPlan === target
-                        ? isPaidPlan(plan)
+                        ? isBilledPlan
                           ? 'Upgrading…'
                           : 'Opening checkout…'
                         : `Upgrade to ${details.name}`}
