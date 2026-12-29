@@ -11,10 +11,25 @@ export const metadata: Metadata = { title: 'Log in' };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackURL?: string | string[]; deleted?: string; reset?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { callbackURL: raw, deleted, reset } = await searchParams;
-  const callbackURL = safeCallbackPath(raw);
+  const params = await searchParams;
+  const { callbackURL: raw, deleted, reset } = params;
+
+  // When Better Auth's MCP OAuth authorize endpoint redirects an unauthenticated
+  // user to /login?client_id=...&response_type=code..., carry the exact query
+  // string back to /api/auth/mcp/authorize once they finish logging in.
+  let mcpAuthorizePath: string | null = null;
+  if (typeof params.client_id === 'string' && params.response_type === 'code') {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (typeof v === 'string') qs.set(k, v);
+      else if (Array.isArray(v) && v[0] !== undefined) qs.set(k, v[0]);
+    }
+    mcpAuthorizePath = `/api/auth/mcp/authorize?${qs.toString()}`;
+  }
+
+  const callbackURL = mcpAuthorizePath ?? safeCallbackPath(raw);
   const query = callbackURL === '/' ? '' : `?callbackURL=${encodeURIComponent(callbackURL)}`;
 
   return (

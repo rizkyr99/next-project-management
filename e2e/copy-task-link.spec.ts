@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
-import { addTask } from './helpers/tasks';
+import { addTask, listRow } from './helpers/tasks';
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 
@@ -22,7 +22,7 @@ test('copy a link to a task, and the link opens that task', async ({ page }) => 
   // Copy from the sheet while the list view and a filter are on: the link is just the task.
   await page.getByRole('button', { name: 'List' }).click();
   await expect(page).toHaveURL(/view=list/);
-  await page.getByRole('button', { name: 'Logo options', exact: true }).click();
+  await listRow(page, 'Logo options').click();
   const sheet = page.getByRole('dialog', { name: 'Logo options' });
   await sheet.getByRole('button', { name: 'Copy link to task' }).click();
   await expect(sheet.getByRole('button', { name: 'Link copied' })).toBeVisible();

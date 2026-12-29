@@ -18,6 +18,7 @@ vi.mock('@/lib/activity', () => ({ insertActivity: vi.fn() }));
 vi.mock('@/lib/notification-emails', () => ({ emailTaskNotification: vi.fn() }));
 // The row lock is a batch's first statement (C2); the batch mock skips it.
 vi.mock('@/lib/task-lock', () => ({ lockTask: () => LOCK }));
+vi.mock('@/lib/task-number', () => ({ allocateTaskNumbers: vi.fn().mockResolvedValue(1) }));
 vi.mock('@/lib/followers', () => ({ followQuietly: vi.fn(), notifyFollowers: vi.fn(), tasksLeavingColumn: vi.fn() }));
 vi.mock('@/lib/rate-limit', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/rate-limit')>();

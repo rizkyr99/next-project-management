@@ -322,13 +322,13 @@ export default async function WorkspaceSettingsPage({
             <TabsContent value='billing' className='mt-6'>
               <WorkspaceBilling
                 workspaceSlug={workspaceSlug}
-                plan={planState.paid ? 'pro' : 'free'}
+                plan={planState.paid ? planState.plan : 'free'}
                 trialEndsOn={planState.onTrial ? (planState.trialEndsAt?.toISOString() ?? null) : null}
                 status={sub?.status ?? null}
-                renewsOn={sub?.stripeCurrentPeriodEnd?.toISOString() ?? null}
+                renewsOn={sub?.polarCurrentPeriodEnd?.toISOString() ?? null}
                 teamMembers={teamMembers}
                 guests={members.length - teamMembers}
-                hasBillingAccount={Boolean(sub?.stripeCustomerId)}
+                hasBillingAccount={Boolean(sub?.polarCustomerId)}
                 isOwner={membership.role === 'owner'}
               />
             </TabsContent>

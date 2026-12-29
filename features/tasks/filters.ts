@@ -25,6 +25,7 @@ export interface TaskFilters {
 }
 
 export interface FilterableTask {
+  identifier?: string | null;
   title: string;
   description?: string | null;
   priority: Priority;
@@ -90,7 +91,7 @@ export function matchesFilters(
 
   if (f.q) {
     const needle = f.q.toLowerCase();
-    const haystack = `${task.title}\n${task.description ?? ''}`.toLowerCase();
+    const haystack = `${task.identifier ?? ''}\n${task.title}\n${task.description ?? ''}`.toLowerCase();
     if (!haystack.includes(needle)) return false;
   }
 

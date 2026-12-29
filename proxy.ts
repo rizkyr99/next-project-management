@@ -13,7 +13,17 @@ const SENSITIVE_AUTH =
   /^\/api\/auth\/(sign-in|sign-up|forget-password|request-password-reset|reset-password|change-password|send-verification-email)(\/|$)/;
 
 /** Public marketing pages (app/(marketing)). */
-const MARKETING_PAGES = new Set(['/', '/pricing', '/privacy', '/terms', '/help']);
+const MARKETING_PAGES = new Set([
+  '/',
+  '/features',
+  '/mcp',
+  '/compare',
+  '/changelog',
+  '/pricing',
+  '/privacy',
+  '/terms',
+  '/help',
+]);
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -78,7 +88,11 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isAuthPage && session) {
-    const target = safeCallbackPath(request.nextUrl.searchParams.get('callbackURL'));
+    const sp = request.nextUrl.searchParams;
+    if (pathname.startsWith('/login') && sp.get('client_id') && sp.get('response_type') === 'code') {
+      return NextResponse.redirect(new URL(`/api/auth/mcp/authorize${request.nextUrl.search}`, request.url));
+    }
+    const target = safeCallbackPath(sp.get('callbackURL'));
     return NextResponse.redirect(new URL(target, request.url));
   }
 

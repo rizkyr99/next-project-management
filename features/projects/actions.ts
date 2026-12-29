@@ -18,6 +18,7 @@ import { loadTemplate } from '@/features/templates/load';
 import { templateToRows } from '@/features/templates/convert';
 import { dayInZone, safeTimeZone } from '@/features/templates/dates';
 import { MAX_LABELS_PER_WORKSPACE } from '@/features/labels/schema';
+import { resolveUniqueProjectKey } from '@/lib/task-number';
 
 export async function createProject(
   values: z.infer<typeof createProjectSchema>,
@@ -50,10 +51,17 @@ export async function createProject(
     // empty; the guided tour lives in each workspace's "Getting started"
     // project (P4.3).
     const projectId = crypto.randomUUID();
-    const insertProject = () =>
+    const insertProject = (projectKey: string, nextTaskNumber = 1) =>
       db
         .insert(project)
-        .values({ id: projectId, name, description: description?.trim() || null, workspaceId: membership.workspaceId })
+        .values({
+          id: projectId,
+          name,
+          key: projectKey,
+          nextTaskNumber,
+          description: description?.trim() || null,
+          workspaceId: membership.workspaceId,
+        })
         .returning();
 
     let templateName: string | undefined;
@@ -69,6 +77,7 @@ export async function createProject(
         .select({ id: label.id, name: label.name })
         .from(label)
         .where(eq(label.workspaceId, membership.workspaceId));
+      const projectKey = await resolveUniqueProjectKey(membership.workspaceId, name);
       const rows = templateToRows(template.data, {
         projectId,
         workspaceId: membership.workspaceId,
@@ -79,7 +88,7 @@ export async function createProject(
       });
 
       const [[created]] = await db.batch([
-        insertProject(),
+        insertProject(projectKey, rows.tasks.length + 1),
         db.insert(taskStatus).values(rows.statuses),
         ...(rows.labels.length ? [db.insert(label).values(rows.labels)] : []),
         ...(rows.tasks.length ? [db.insert(task).values(rows.tasks)] : []),
@@ -88,8 +97,9 @@ export async function createProject(
       ]);
       newProject = created;
     } else {
+      const projectKey = await resolveUniqueProjectKey(membership.workspaceId, name);
       const [[created]] = await db.batch([
-        insertProject(),
+        insertProject(projectKey),
         db.insert(taskStatus).values([
           { name: 'To Do', order: 1, projectId, isDefault: true },
           { name: 'In Progress', order: 2, projectId },

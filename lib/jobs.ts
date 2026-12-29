@@ -289,7 +289,7 @@ export async function sendTrialNotices(now = new Date()): Promise<TrialNoticeRes
         where ${window}
           and w.${column} is null
           and u.email_verified
-          and not coalesce(s.status in ('active', 'trialing', 'past_due') and s.plan = 'pro', false)
+          and not coalesce(s.status in ('active', 'trialing', 'past_due') and s.plan in ('pro', 'studio'), false)
         for update of w skip locked
       )
       update workspace w
@@ -308,15 +308,15 @@ export async function sendTrialNotices(now = new Date()): Promise<TrialNoticeRes
 }
 
 async function deliverTrialNotice(kind: 'ending' | 'ended', row: TrialNoticeRow): Promise<boolean> {
-  const seats = Math.max(1, Number(row.team));
-  const price = PLAN_DETAILS.pro.priceMonthly;
+  const pro = PLAN_DETAILS.pro.priceMonthly;
+  const studio = PLAN_DETAILS.studio.priceMonthly;
   try {
     const { sent } = await sendTrialNoticeEmail(row.email, {
       kind,
       ownerName: row.owner_name.split(' ')[0] || row.owner_name,
       workspaceName: row.name,
       endsOn: new Date(row.trial_ends_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }),
-      priceLine: `$${seats * price} a month (${seats} team ${seats === 1 ? 'member' : 'members'} × $${price})`,
+      priceLine: `$${pro}/month for Pro or $${studio}/month for Studio (flat per workspace)`,
       billingUrl: `${APP_URL}/workspaces/${row.slug}/settings?tab=billing`,
     });
     return sent;

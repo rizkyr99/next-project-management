@@ -6,6 +6,7 @@ import { enforceRateLimit, RateLimitError } from '@/lib/rate-limit';
 import { importSchema, importToRows } from '@/features/import/shape';
 import { safeTimeZone } from '@/features/templates/dates';
 import { MAX_LABELS_PER_WORKSPACE } from '@/features/labels/schema';
+import { resolveUniqueProjectKey } from '@/lib/task-number';
 import { and, eq, ne } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
       .from(label)
       .where(eq(label.workspaceId, membership.workspaceId));
     const projectId = crypto.randomUUID();
+    const projectKey = await resolveUniqueProjectKey(membership.workspaceId, data.name);
     const rows = importToRows(data, {
       projectId,
       workspaceId: membership.workspaceId,
@@ -69,7 +71,14 @@ export async function POST(request: Request) {
     await db.batch([
       db
         .insert(project)
-        .values({ id: projectId, name: data.name, description: data.description || null, workspaceId: membership.workspaceId }),
+        .values({
+          id: projectId,
+          name: data.name,
+          key: projectKey,
+          nextTaskNumber: rows.tasks.length + 1,
+          description: data.description || null,
+          workspaceId: membership.workspaceId,
+        }),
       db.insert(taskStatus).values(rows.statuses),
       ...(rows.labels.length ? [db.insert(label).values(rows.labels)] : []),
       ...chunks(rows.tasks, 500).map((c) => db.insert(task).values(c)),

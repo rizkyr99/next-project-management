@@ -7,10 +7,10 @@ const valid = {
   BETTER_AUTH_URL: 'https://tide.example.com',
   GOOGLE_CLIENT_ID: 'google-id',
   GOOGLE_CLIENT_SECRET: 'google-secret',
-  STRIPE_SECRET_KEY: 'sk_test_123',
-  STRIPE_WEBHOOK_SECRET: 'whsec_123',
-  STRIPE_PRO_PRICE_ID: 'price_pro',
-  STRIPE_BUSINESS_PRICE_ID: 'price_biz',
+  POLAR_ACCESS_TOKEN: 'polar_oat_123',
+  POLAR_WEBHOOK_SECRET: 'polar_whs_123',
+  POLAR_PRO_PRODUCT_ID: 'prod_pro',
+  POLAR_STUDIO_PRODUCT_ID: 'prod_studio',
   RESEND_API_KEY: 're_123',
 };
 
@@ -26,10 +26,10 @@ describe('checkServerEnv', () => {
   });
 
   it('reports every missing variable by name', () => {
-    const result = checkServerEnv({ ...valid, STRIPE_SECRET_KEY: undefined, RESEND_API_KEY: undefined });
+    const result = checkServerEnv({ ...valid, POLAR_ACCESS_TOKEN: undefined, RESEND_API_KEY: undefined });
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.problems.join('\n')).toContain('STRIPE_SECRET_KEY: missing');
+    expect(result.problems.join('\n')).toContain('POLAR_ACCESS_TOKEN: missing');
     expect(result.problems.join('\n')).toContain('RESEND_API_KEY: missing');
   });
 
@@ -45,14 +45,26 @@ describe('checkServerEnv', () => {
       ...valid,
       DATABASE_URL: 'mysql://nope',
       BETTER_AUTH_SECRET: 'short',
-      STRIPE_WEBHOOK_SECRET: 'sk_test_wrong_field',
+      POLAR_WEBHOOK_SECRET: 'polar_oat_wrong_field',
     });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     const text = result.problems.join('\n');
     expect(text).toContain('DATABASE_URL');
     expect(text).toContain('BETTER_AUTH_SECRET');
-    expect(text).toContain('STRIPE_WEBHOOK_SECRET');
+    expect(text).toContain('POLAR_WEBHOOK_SECRET');
+  });
+
+  it('rejects POLAR_SERVER=sandbox in production', () => {
+    const result = checkServerEnv({
+      ...valid,
+      VERCEL_ENV: 'production',
+      POLAR_SERVER: 'sandbox',
+      EMAIL_FROM: 'Tide <notifications@tide.ramarizdev.web.id>',
+      NEXT_PUBLIC_CONTACT_EMAIL: 'hello@tide.ramarizdev.web.id',
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problems.join('\n')).toContain('POLAR_SERVER');
   });
 
   it('never echoes secret values in problem messages', () => {

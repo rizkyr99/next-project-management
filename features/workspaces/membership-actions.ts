@@ -5,11 +5,9 @@ import { member, user as userTable, workspace } from '@/db/schema';
 import { insertActivity } from '@/lib/activity';
 import { type ActionResult, requireWorkspaceMember, toActionError } from '@/lib/authz';
 import { lockWorkspace, revokeGuestProjects, unassignFromWorkspaceTasks } from '@/lib/membership';
-import { syncSeats } from '@/lib/subscription';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { after } from 'next/server';
 import { z } from 'zod';
 
 // A workspace has exactly one owner (member.role = 'owner', mirrored in
@@ -61,8 +59,6 @@ export async function leaveWorkspace(values: z.input<typeof leaveSchema>): Promi
       action: 'member.left',
       metadata: { memberName: ctx.session.user.name },
     });
-    // One seat fewer on a paid plan (guests aren't billed).
-    if (ctx.role !== 'guest') after(() => syncSeats(ctx.workspace.id));
   } catch (error) {
     return toActionError(error, 'Failed to leave the workspace.');
   }

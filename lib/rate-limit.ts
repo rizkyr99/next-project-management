@@ -50,6 +50,8 @@ export const LIMITS = {
   accountDelete: { limit: 5, windowMs: 15 * 60_000 },
   /** In-app feedback sent (each is an email to us), per user. */
   feedback: { limit: 10, windowMs: 60 * 60_000 },
+  /** MCP server requests, per authenticated user. */
+  mcp: { limit: 120, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 export type LimitName = keyof typeof LIMITS;

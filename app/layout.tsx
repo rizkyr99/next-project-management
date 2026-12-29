@@ -6,11 +6,12 @@ import localFont from 'next/font/local';
 import './globals.css';
 import { Toaster } from '@/components/ui/sonner';
 import { ThemeProvider } from '@/components/theme-provider';
+import { LocaleProvider } from '@/components/locale-provider';
 import { QueryProvider } from '@/components/query-provider';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Suspense } from 'react';
 import { NavigationProgress } from '@/components/navigation-progress';
-import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from '@/lib/site';
+import { SITE_DESCRIPTION, SITE_NAME, STUDIO_NAME, STUDIO_URL, siteUrl } from '@/lib/site';
 
 const geistSans = localFont({
   src: './fonts/geist-latin.woff2',
@@ -34,6 +35,9 @@ export const metadata: Metadata = {
   title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
+  authors: [{ name: STUDIO_NAME, url: STUDIO_URL }],
+  creator: STUDIO_NAME,
+  publisher: STUDIO_NAME,
   openGraph: {
     type: 'website',
     siteName: SITE_NAME,
@@ -67,8 +71,10 @@ export default function RootLayout({
             defaultTheme='system'
             enableSystem
             disableTransitionOnChange>
-            {children}
-            <Toaster />
+            <LocaleProvider>
+              {children}
+              <Toaster />
+            </LocaleProvider>
           </ThemeProvider>
         </QueryProvider>
         <SpeedInsights />

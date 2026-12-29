@@ -1,12 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
-import { testDb } from './helpers/db';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 
 /** D3: built-in and saved views of a project, and My tasks by project. */
 
 const cards = (page: Page) =>
   page
-    .locator('[data-testid^="task-"]')
+    .locator('[data-testid^="task-"][aria-label^="Open task "]')
     .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace('Open task ', '')).sort());
 
 const listRows = (page: Page) =>
@@ -46,8 +46,9 @@ test('built-in views, save and reapply a view, delete it; My tasks by project (D
   for (const [title, p, due, mine, approval] of seed) {
     const [todo] = await sql`select id from task_status where project_id = ${projectIds[p]} and is_default`;
     const id = crypto.randomUUID();
-    await sql`insert into task (id, title, priority, due_date, "order", project_id, status_id)
-      values (${id}, ${title}, 'medium', ${due}, 1, ${projectIds[p]}, ${todo.id})`;
+    const num = await reserveTaskNumbers(sql, projectIds[p]);
+    await sql`insert into task (id, number, title, priority, due_date, "order", project_id, status_id)
+      values (${id}, ${num}, ${title}, 'medium', ${due}, 1, ${projectIds[p]}, ${todo.id})`;
     if (mine) await sql`insert into task_assignee (task_id, user_id) values (${id}, ${me})`;
     if (approval) await sql`insert into task_approval (id, task_id, status, requested_by_id) values (${crypto.randomUUID()}, ${id}, 'pending', ${me})`;
   }
@@ -65,13 +66,15 @@ test('built-in views, save and reapply a view, delete it; My tasks by project (D
   await page.getByRole('button', { name: 'Views: My overdue' }).click();
   await page.getByRole('menuitem', { name: 'Waiting on client' }).click();
   await expect.poll(() => cards(page)).toEqual(['Homepage mockup']);
-  await expect(page.getByRole('combobox', { name: 'Approval' })).toContainText('Waiting on client');
+  await expect(page.getByLabel('Active filters')).toContainText('Waiting on client');
 
   // Save a view of my own: the list, my tasks, sorted by due date.
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await page.getByRole('button', { name: 'List', exact: true }).click();
+  await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByRole('combobox', { name: 'Assignee' }).click();
   await page.getByRole('option', { name: 'Assigned to me' }).click();
+  await page.keyboard.press('Escape');
   await expect.poll(() => listRows(page)).toEqual(['Fix footer', 'Write copy']);
   // "Assigned to me" is also a built-in view; a layout makes it worth saving anyway.
   await page.getByRole('button', { name: 'Views: Assigned to me' }).click();
@@ -107,7 +110,7 @@ test('built-in views, save and reapply a view, delete it; My tasks by project (D
   const brand = page.getByTestId(`project-group-${projectIds[1]}`);
   const website = page.getByTestId(`project-group-${projectIds[0]}`);
   await expect(brand).toContainText('Pick fonts');
-  await expect(website.getByRole('link')).toHaveText(['Website', 'Fix footer', 'Write copy']);
+  await expect(website.getByRole('link')).toHaveText(['Website', /Fix footer$/, /Write copy$/]);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Project', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

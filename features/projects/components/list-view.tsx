@@ -46,6 +46,7 @@ import { useTaskFilters } from '@/features/tasks/use-task-filters';
 import { SortButton } from '@/features/tasks/components/sort-button';
 import { ListTodo } from 'lucide-react';
 import { InternalBadge } from '@/features/tasks/components/internal-badge';
+import { TaskIdentifier } from '@/features/tasks/components/task-identifier';
 import { groupTasks } from '@/features/tasks/grouping';
 import { GroupBySelect, GroupToggle, useTaskGroups } from '@/features/tasks/components/task-groups';
 
@@ -59,6 +60,7 @@ interface ListViewProps {
       name: string;
       tasks: {
         id: string;
+        identifier?: string | null;
         title: string;
         description?: string | null;
         priority: Priority;
@@ -242,7 +244,10 @@ export function ListView({ project, currentUserId = '' }: Readonly<ListViewProps
                 type='button'
                 onClick={() => openTask(task.id)}
                 className='min-w-0 pr-4 text-left'>
-                <span data-testid='list-task-title' className='block truncate text-sm font-medium hover:underline'>{task.title}</span>
+                <span className='flex items-center gap-2 min-w-0'>
+                  <TaskIdentifier code={task.identifier} />
+                  <span data-testid='list-task-title' className='truncate text-sm font-medium hover:underline'>{task.title}</span>
+                </span>
                 {task.internal && <InternalBadge className='mt-0.5' />}
                 <span className='flex flex-wrap items-center gap-1.5'>
                   <ChecklistBadge items={task.checklist} />

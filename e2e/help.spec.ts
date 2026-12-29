@@ -9,14 +9,14 @@ test('the help centre is public, and its billing guide matches the plans', async
   await page.goto('/help');
   await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
   const guides = page.getByRole('list', { name: 'Guides' });
-  await expect(guides.getByRole('link')).toHaveCount(4);
+  await expect(guides.getByRole('link')).toHaveCount(5);
   await guides.getByRole('link', { name: /Working with clients/ }).click();
   await expect(page).toHaveURL(/\/help\/clients$/);
   await expect(page.getByRole('heading', { level: 2, name: 'What a client sees' })).toBeVisible();
 
   await page.getByRole('navigation', { name: 'More guides' }).getByRole('link', { name: /Plans, billing/ }).click();
   await expect(page).toHaveURL(/\/help\/billing$/);
-  await expect(page.getByRole('main')).toContainText(`$${PLAN_DETAILS.pro.priceMonthly} per team member per month`);
+  await expect(page.getByRole('main')).toContainText(`$${PLAN_DETAILS.pro.priceMonthly} per workspace per month`);
 
   expect((await page.request.get('/help/not-a-guide')).status()).toBe(404);
   await page.goto('/');

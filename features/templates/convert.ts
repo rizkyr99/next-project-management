@@ -98,6 +98,7 @@ export interface NewProjectRows {
   statuses: { id: string; projectId: string; name: string; color: StatusColor | null; order: number; isDefault: boolean }[];
   tasks: {
     id: string;
+    number: number;
     projectId: string;
     statusId: string;
     title: string;
@@ -167,6 +168,7 @@ export function templateToRows(
     const day = t.due ? addDays(opts.startDay, t.due.days) : null;
     tasks.push({
       id,
+      number: tasks.length + 1,
       projectId: opts.projectId,
       statusId: statuses[t.column].id,
       title: t.title,

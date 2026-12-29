@@ -3,14 +3,14 @@ import { chain } from '../../helpers/db-mock';
 
 const db = vi.hoisted(() => ({ select: vi.fn(), delete: vi.fn(), batch: vi.fn() }));
 const verify = vi.hoisted(() => vi.fn());
-const cancel = vi.hoisted(() => vi.fn());
+const revoke = vi.hoisted(() => vi.fn());
 const jar = vi.hoisted(() => ({ getAll: vi.fn(), delete: vi.fn() }));
 
 vi.mock('@/db/drizzle', () => ({ db }));
 vi.mock('@/lib/auth', () => ({
   auth: { api: { getSession: vi.fn() }, $context: Promise.resolve({ password: { verify } }) },
 }));
-vi.mock('@/lib/stripe', () => ({ stripe: { subscriptions: { cancel } } }));
+vi.mock('@/lib/polar', () => ({ polar: { subscriptions: { revoke } } }));
 vi.mock('@/lib/rate-limit', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/rate-limit')>();
   return { ...actual, enforceRateLimit: vi.fn() };
@@ -88,7 +88,7 @@ describe('deleteAccount', () => {
     const result = await deleteAccount({ email: 'ada@example.com' });
     expect(result?.error).toMatch(/Transfer ownership or delete them first/);
     expect(result?.blockingWorkspaces).toEqual([team]);
-    expect(cancel).not.toHaveBeenCalled();
+    expect(revoke).not.toHaveBeenCalled();
     expect(db.delete).not.toHaveBeenCalled();
   });
 
@@ -98,8 +98,8 @@ describe('deleteAccount', () => {
 
     await deleteAccount({ email: 'ada@example.com', password: 'right' });
 
-    expect(cancel).toHaveBeenCalledWith('sub_1');
-    expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(db.batch.mock.invocationCallOrder[0]);
+    expect(revoke).toHaveBeenCalledWith('sub_1');
+    expect(revoke.mock.invocationCallOrder[0]).toBeLessThan(db.batch.mock.invocationCallOrder[0]);
     expect(db.batch).toHaveBeenCalledOnce();
     expect(jar.delete.mock.calls.map((c) => c[0])).toEqual([
       'better-auth.session_token',
@@ -108,9 +108,9 @@ describe('deleteAccount', () => {
     expect(redirect).toHaveBeenCalledWith('/login?deleted=1');
   });
 
-  it('deletes nothing when Stripe cancellation fails', async () => {
+  it('deletes nothing when Polar revocation fails', async () => {
     selects({ sub: { id: 'sub_1', status: 'past_due' } });
-    cancel.mockRejectedValue(Object.assign(new Error('boom'), { code: 'api_error' }));
+    revoke.mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     expect((await deleteAccount({ email: 'ada@example.com' }))?.error).toMatch(/nothing was deleted/);
@@ -118,17 +118,17 @@ describe('deleteAccount', () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  it('proceeds when the subscription is already gone on Stripe', async () => {
+  it('proceeds when the subscription is already gone on Polar', async () => {
     selects({ sub: { id: 'sub_1', status: 'active' } });
-    cancel.mockRejectedValue(Object.assign(new Error('No such subscription'), { code: 'resource_missing' }));
+    revoke.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }));
     await deleteAccount({ email: 'ada@example.com' });
     expect(db.batch).toHaveBeenCalledOnce();
   });
 
-  it('skips Stripe for canceled or free subscriptions', async () => {
+  it('skips Polar for canceled or free subscriptions', async () => {
     selects({ sub: { id: 'sub_1', status: 'canceled' } });
     await deleteAccount({ email: 'ada@example.com' });
-    expect(cancel).not.toHaveBeenCalled();
+    expect(revoke).not.toHaveBeenCalled();
     expect(db.batch).toHaveBeenCalledOnce();
   });
 

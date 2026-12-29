@@ -1,9 +1,9 @@
 import 'server-only';
-import * as Sentry from '@sentry/nextjs';
 import { db } from '@/db/drizzle';
 import { member, subscription, workspace, workspaceInvite } from '@/db/schema';
 import { and, count, eq, gt, isNotNull, ne, sql } from 'drizzle-orm';
 import {
+  isPaidPlan,
   memberLimitMessage,
   TRIAL_DAYS,
   PLAN_DETAILS,
@@ -12,36 +12,37 @@ import {
   type PlanFeature,
   type PlanName,
 } from './plans';
-import { stripe } from './stripe';
+import { polar } from './polar';
 
 /**
- * E1: a workspace's plan and its limits. Plans belong to workspaces and are
- * billed per team member (owners, admins, members); client guests are free.
- * E2: a new workspace gets a 14-day Pro trial, kept in the app (no Stripe
- * until the owner upgrades).
+ * Plans belong to workspaces and are billed flat per workspace via Polar
+ * (client guests never count toward team member limits).
+ * A new workspace gets a 14-day Studio trial kept in the app (no card until
+ * the owner upgrades).
  */
 
-/** Statuses in which a paid plan's features stay on (a failed payment gets Stripe's retry window). */
+/** Statuses in which a paid plan's features stay on (a failed payment gets Polar's retry window). */
 const PAID_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
 export interface PlanState {
   plan: PlanName;
-  /** Paying for Pro through Stripe. */
+  /** Paying for Pro or Studio through Polar. */
   paid: boolean;
-  /** On the in-app Pro trial (and not paying). */
+  /** On the in-app Studio trial (and not paying). */
   onTrial: boolean;
   trialEndsAt: Date | null;
 }
 
-/** Pro when paid, or while an unexpired trial lasts; otherwise Free. */
+/** Paid plan when subscribed, Studio while an unexpired trial lasts; otherwise Free. */
 export function planState(
   sub: { status: string | null; plan: string | null } | null,
   trialEndsAt: Date | null,
   now = new Date(),
 ): PlanState {
-  const paid = Boolean(sub?.status && PAID_STATUSES.has(sub.status) && sub.plan === 'pro');
+  const paid = Boolean(sub?.status && PAID_STATUSES.has(sub.status) && isPaidPlan(sub.plan));
   const onTrial = !paid && trialEndsAt !== null && trialEndsAt > now;
-  return { plan: paid || onTrial ? 'pro' : 'free', paid, onTrial, trialEndsAt };
+  const plan: PlanName = paid && isPaidPlan(sub?.plan) ? sub.plan : onTrial ? 'studio' : 'free';
+  return { plan, paid, onTrial, trialEndsAt };
 }
 
 export async function getWorkspaceSubscription(workspaceId: string) {
@@ -63,7 +64,7 @@ export async function getWorkspacePlan(workspaceId: string): Promise<PlanName> {
   return (await getWorkspacePlanState(workspaceId)).plan;
 }
 
-/** Owners, admins and members: the people a workspace pays for. */
+/** Owners, admins and members: the people counted toward a workspace's member cap. */
 export async function teamMemberCount(workspaceId: string): Promise<number> {
   const [row] = await db
     .select({ n: count() })
@@ -114,7 +115,7 @@ export async function planGateProblem(workspaceId: string, feature: PlanFeature)
 
 /**
  * Null when `adding` more team members fit the workspace's plan, otherwise
- * the message to show. Pending team invites count as seats, so a Free
+ * the message to show. Pending team invites count toward the cap so a
  * workspace can't invite past its limit and accept them all later.
  * `exceptInviteEmail` leaves out the invite being refreshed.
  */
@@ -146,37 +147,16 @@ export async function memberLimitProblem(
           )
       : Promise.resolve([{ n: 0 }]),
   ]);
-  return members + (pending?.n ?? 0) + adding > max ? memberLimitMessage(max) : null;
+  return members + (pending?.n ?? 0) + adding > max ? memberLimitMessage(max, plan) : null;
 }
 
 /**
- * Brings the Stripe subscription's quantity in line with the team member
- * count, prorated. Call after anyone joins, leaves or changes to or from
- * guest. Never throws: billing catches up on the next change, and a
- * failure goes to Sentry.
- */
-export async function syncSeats(workspaceId: string): Promise<void> {
-  try {
-    const sub = await getWorkspaceSubscription(workspaceId);
-    if (!sub?.stripeSubscriptionId || !sub.status || !PAID_STATUSES.has(sub.status)) return;
-    const quantity = Math.max(1, await teamMemberCount(workspaceId));
-    const stripeSub = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
-    const item = stripeSub.items.data[0];
-    if (!item || item.quantity === quantity) return;
-    await stripe.subscriptionItems.update(item.id, { quantity, proration_behavior: 'create_prorations' });
-  } catch (error) {
-    console.error('[billing] seat sync failed:', error);
-    Sentry.captureException(error, { tags: { area: 'billing', step: 'sync-seats' }, extra: { workspaceId } });
-  }
-}
-
-/**
- * Cancels a workspace's Stripe subscription now (the workspace is being
- * deleted). Throws, so the caller doesn't delete a workspace that would
- * keep being billed.
+ * Revokes a workspace's Polar subscription immediately (the workspace is being
+ * deleted). Throws, so the caller doesn't delete a workspace that would keep
+ * being billed.
  */
 export async function cancelWorkspaceSubscription(workspaceId: string): Promise<void> {
   const sub = await getWorkspaceSubscription(workspaceId);
-  if (!sub?.stripeSubscriptionId || sub.status === 'canceled') return;
-  await stripe.subscriptions.cancel(sub.stripeSubscriptionId, { prorate: true });
+  if (!sub?.polarSubscriptionId || sub.status === 'canceled') return;
+  await polar.subscriptions.revoke(sub.polarSubscriptionId);
 }

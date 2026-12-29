@@ -2,6 +2,7 @@
 
 import { Badge } from '@/components/ui/badge';
 import { InternalBadge } from './internal-badge';
+import { TaskIdentifier } from './task-identifier';
 import { cn } from '@/lib/utils';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -32,6 +33,11 @@ export function TaskCardPreview({ task, commentCount = 0, done = false }: TaskCa
 
   return (
     <>
+      {task.identifier && (
+        <div className='flex items-center justify-between gap-2'>
+          <TaskIdentifier code={task.identifier} />
+        </div>
+      )}
       <div className='text-sm font-medium leading-snug'>{task.title}</div>
       <LabelChips labels={(task.labels ?? []).map((l) => l.label)} />
       {(task.approval || task.internal) && (

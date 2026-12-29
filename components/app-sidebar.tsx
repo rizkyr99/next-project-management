@@ -114,7 +114,9 @@ export function AppSidebar({ workspaces, projects }: AppSidebarProps) {
           aria-current={projectId === project.id ? 'page' : undefined}
           className={cn(projectId === project.id && 'bg-muted font-medium')}>
           {favorite ? <Star className='fill-current text-amber-500' /> : <List />}
-          <span>{project.name}</span>
+          <span className='truncate' title={project.name}>
+            {project.name}
+          </span>
           <LinkPending />
         </Link>
       </SidebarMenuButton>

@@ -5,6 +5,7 @@ import { comment, member, project, projectGuest, task, taskStatus, workspace } f
 import { auth } from '@/lib/auth';
 import { and, eq, ilike, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { headers } from 'next/headers';
+import { formatTaskId, parseTaskIdentifier } from '@/features/tasks/identifier';
 
 export interface SearchResult {
   type: 'task' | 'project' | 'comment';
@@ -38,7 +39,7 @@ export async function searchWorkspace(query: string, workspaceSlug: string): Pro
 
   // Guests (clients) search only the active projects shared with them.
   const workspaceProjects = await db
-    .select({ id: project.id, name: project.name })
+    .select({ id: project.id, name: project.name, key: project.key })
     .from(project)
     .leftJoin(projectGuest, and(eq(projectGuest.projectId, project.id), eq(projectGuest.userId, session.user.id)))
     .where(
@@ -52,11 +53,17 @@ export async function searchWorkspace(query: string, workspaceSlug: string): Pro
   if (projectIds.length === 0) return [];
 
   const projectMap = Object.fromEntries(workspaceProjects.map((p) => [p.id, p.name]));
+  const projectKeyMap = Object.fromEntries(workspaceProjects.map((p) => [p.id, p.key]));
+  const parsedId = parseTaskIdentifier(query);
+  const idMatchProject = parsedId
+    ? workspaceProjects.find((p) => p.key?.toUpperCase() === parsedId.key)
+    : undefined;
 
   const [tasks, projects, comments] = await Promise.all([
     db
       .select({
         id: task.id,
+        number: task.number,
         title: task.title,
         projectId: task.projectId,
         statusName: taskStatus.name,
@@ -66,7 +73,13 @@ export async function searchWorkspace(query: string, workspaceSlug: string): Pro
       .where(
         and(
           inArray(task.projectId, projectIds),
-          or(ilike(task.title, term), ilike(task.description, term)),
+          idMatchProject && parsedId
+            ? or(
+                and(eq(task.projectId, idMatchProject.id), eq(task.number, parsedId.number)),
+                ilike(task.title, term),
+                ilike(task.description, term),
+              )
+            : or(ilike(task.title, term), ilike(task.description, term)),
           // C2: nor the team's internal tasks.
           isGuest ? eq(task.internal, false) : undefined,
         ),
@@ -101,15 +114,18 @@ export async function searchWorkspace(query: string, workspaceSlug: string): Pro
   ]);
 
   // Both queries are scoped to this workspace's projects in SQL.
-  const taskResults: SearchResult[] = tasks.map((t) => ({
-    type: 'task',
-    id: t.id,
-    title: t.title,
-    subtitle: `${projectMap[t.projectId] ?? 'Unknown project'} · ${t.statusName}`,
-    projectId: t.projectId,
-    taskId: t.id,
-    workspaceSlug,
-  }));
+  const taskResults: SearchResult[] = tasks.map((t) => {
+    const code = formatTaskId(projectKeyMap[t.projectId], t.number);
+    return {
+      type: 'task',
+      id: t.id,
+      title: code ? `${code} · ${t.title}` : t.title,
+      subtitle: `${projectMap[t.projectId] ?? 'Unknown project'} · ${t.statusName}`,
+      projectId: t.projectId,
+      taskId: t.id,
+      workspaceSlug,
+    };
+  });
 
   const projectResults: SearchResult[] = projects.map((p) => ({
     type: 'project',

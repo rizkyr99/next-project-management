@@ -2,7 +2,7 @@ import { test, expect, type Browser } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
 import { makePro } from './helpers/plan';
 import { addTask } from './helpers/tasks';
-import { testDb } from './helpers/db';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 
 /**
  * C4 read-only share link: an admin turns it on and copies it; someone with
@@ -140,11 +140,12 @@ test('the share link also shows the calendar, read-only and without internal tas
   // a private task is due the 8th, and one task has no dates.
   const sql = await testDb();
   const [todo] = await sql`select id from task_status where project_id = ${projectId} and name = 'To Do'`;
-  await sql`insert into task (id, title, "order", project_id, status_id, start_date, due_date, due_has_time, internal) values
-    (${crypto.randomUUID()}, 'Design', 1, ${projectId}, ${todo.id}, '2027-06-07', ${new Date(2027, 5, 10)}, false, false),
-    (${crypto.randomUUID()}, 'Launch', 2, ${projectId}, ${todo.id}, null, ${new Date(2027, 5, 16, 15, 0)}, true, false),
-    (${crypto.randomUUID()}, 'Budget review', 3, ${projectId}, ${todo.id}, null, ${new Date(2027, 5, 8)}, false, true),
-    (${crypto.randomUUID()}, 'Copy', 4, ${projectId}, ${todo.id}, null, null, false, false)`;
+  const n = await reserveTaskNumbers(sql, projectId, 4);
+  await sql`insert into task (id, number, title, "order", project_id, status_id, start_date, due_date, due_has_time, internal) values
+    (${crypto.randomUUID()}, ${n}, 'Design', 1, ${projectId}, ${todo.id}, '2027-06-07', ${new Date(2027, 5, 10)}, false, false),
+    (${crypto.randomUUID()}, ${n + 1}, 'Launch', 2, ${projectId}, ${todo.id}, null, ${new Date(2027, 5, 16, 15, 0)}, true, false),
+    (${crypto.randomUUID()}, ${n + 2}, 'Budget review', 3, ${projectId}, ${todo.id}, null, ${new Date(2027, 5, 8)}, false, true),
+    (${crypto.randomUUID()}, ${n + 3}, 'Copy', 4, ${projectId}, ${todo.id}, null, null, false, false)`;
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
   await sql`update project set share_token = ${token} where id = ${projectId}`;
 

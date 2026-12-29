@@ -47,9 +47,9 @@ export function WorkloadView(props: Readonly<{ workspaceSlug: string; people: Pe
         <h2 className='text-lg font-semibold'>See who’s busy before you assign</h2>
         <p className='max-w-[56ch] text-sm text-muted-foreground'>
           Workload shows each person’s open tasks week by week across every project, so nobody ends up with three
-          launches in one week. It’s part of Pro.
+          launches in one week. It’s part of Studio.
         </p>
-        <Button onClick={() => openUpgrade('workload')}>See what Pro adds</Button>
+        <Button onClick={() => openUpgrade('workload')}>See what Studio adds</Button>
       </div>
     );
   }

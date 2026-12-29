@@ -126,6 +126,78 @@ export const verification = pgTable(
   (table) => [index('verification_identifier_idx').on(table.identifier)],
 );
 
+// Better Auth MCP / OAuth 2.1 provider tables (features/mcp).
+export const oauthApplication = pgTable(
+  'oauth_application',
+  {
+    id: text('id').primaryKey(),
+    name: text('name'),
+    icon: text('icon'),
+    metadata: text('metadata'),
+    clientId: text('client_id').notNull().unique(),
+    clientSecret: text('client_secret'),
+    redirectUrls: text('redirect_urls').notNull(),
+    type: text('type').notNull(),
+    disabled: boolean('disabled').default(false),
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [index('oauth_application_userId_idx').on(table.userId)],
+);
+
+export const oauthAccessToken = pgTable(
+  'oauth_access_token',
+  {
+    id: text('id').primaryKey(),
+    accessToken: text('access_token').notNull().unique(),
+    refreshToken: text('refresh_token').notNull().unique(),
+    accessTokenExpiresAt: timestamp('access_token_expires_at').notNull(),
+    refreshTokenExpiresAt: timestamp('refresh_token_expires_at').notNull(),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => oauthApplication.clientId, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    scopes: text('scopes').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('oauth_access_token_clientId_idx').on(table.clientId),
+    index('oauth_access_token_userId_idx').on(table.userId),
+  ],
+);
+
+export const oauthConsent = pgTable(
+  'oauth_consent',
+  {
+    id: text('id').primaryKey(),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => oauthApplication.clientId, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    scopes: text('scopes').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+    consentGiven: boolean('consent_given').notNull(),
+  },
+  (table) => [
+    index('oauth_consent_clientId_idx').on(table.clientId),
+    index('oauth_consent_userId_idx').on(table.userId),
+  ],
+);
+
 export const userRelations = relations(user, ({ many, one }) => ({
   sessions: many(session),
   accounts: many(account),
@@ -238,6 +310,10 @@ export const project = pgTable(
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
     name: text('name').notNull(),
+    /** Short uppercase prefix for task identifiers (e.g. "NP" -> NP-1), unique per workspace. */
+    key: varchar('key', { length: 10 }).notNull(),
+    /** Next sequential task number to allocate on this project (atomic counter). */
+    nextTaskNumber: integer('next_task_number').default(1).notNull(),
     description: text('description'),
     workspaceId: text('workspace_id')
       .notNull()
@@ -262,6 +338,7 @@ export const project = pgTable(
   },
   (table) => [
     index('project_workspaceId_idx').on(table.workspaceId),
+    uniqueIndex('project_workspace_key_unique').on(table.workspaceId, table.key),
     uniqueIndex('project_share_token_unique').on(table.shareToken),
   ],
 );
@@ -308,6 +385,8 @@ export const task = pgTable(
     id: text('id')
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
+    /** Sequential per-project task number (1, 2, 3…), displayed as `${project.key}-${number}`. */
+    number: integer('number').notNull(),
     title: varchar('title', { length: 255 }).notNull(),
     description: text('description'),
     priority: priorityEnum('priority').default('medium').notNull(),
@@ -340,6 +419,7 @@ export const task = pgTable(
   },
   (table) => [
     index('task_projectId_idx').on(table.projectId),
+    uniqueIndex('task_project_number_unique').on(table.projectId, table.number),
     index('task_statusId_idx').on(table.statusId),
     // The daily due-soon job scans by due date.
     index('task_dueDate_idx').on(table.dueDate),
@@ -807,18 +887,18 @@ export const subscription = pgTable(
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
     /**
-     * E1: a subscription belongs to a workspace (its plan), billed per team
-     * member. Null only on rows from before E1, when plans were per user.
+     * A subscription belongs to a workspace (its plan), billed flat per workspace
+     * via Polar. Null only on rows from before workspace-scoped billing.
      */
     workspaceId: text('workspace_id')
       .unique()
       .references(() => workspace.id, { onDelete: 'cascade' }),
     /** Who set up billing (the owner at the time); kept if they later leave. */
     userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
-    stripeCustomerId: text('stripe_customer_id').notNull().unique(),
-    stripeSubscriptionId: text('stripe_subscription_id').unique(),
-    stripePriceId: text('stripe_price_id'),
-    stripeCurrentPeriodEnd: timestamp('stripe_current_period_end'),
+    polarCustomerId: text('polar_customer_id').notNull().unique(),
+    polarSubscriptionId: text('polar_subscription_id').unique(),
+    polarProductId: text('polar_product_id'),
+    polarCurrentPeriodEnd: timestamp('polar_current_period_end'),
     status: subscriptionStatusEnum('status'),
     plan: text('plan').notNull().default('free'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
