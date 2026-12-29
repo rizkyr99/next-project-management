@@ -1,6 +1,6 @@
 import { test, expect, type Browser } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
-import { testDb } from './helpers/db';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 
 /** I4: follow a task to hear about its comments and column changes. */
 
@@ -42,7 +42,8 @@ test('a follower hears about comments and column moves until they unfollow (I4)'
   await sql`insert into member (id, workspace_id, user_id, role) values (${crypto.randomUUID()}, ${wsId}, ${memberId}, 'member')`;
   const [todo] = await sql`select id from task_status where project_id = ${projectId} and name = 'To Do'`;
   const taskId = crypto.randomUUID();
-  await sql`insert into task (id, title, "order", project_id, status_id) values (${taskId}, 'Homepage copy', 1, ${projectId}, ${todo.id})`;
+  await sql`insert into task (id, number, title, "order", project_id, status_id)
+    values (${taskId}, ${await reserveTaskNumbers(sql, projectId)}, 'Homepage copy', 1, ${projectId}, ${todo.id})`;
   const taskUrl = `/workspaces/${slug}/projects/${projectId}?task=${taskId}`;
   // A third teammate who keeps following: their notifications show when the
   // follower notifications for a comment have been written.

@@ -75,10 +75,13 @@ export default async function ProjectIdPage({
   const isGuest = currentWorkspace.role === 'guest';
   if (isGuest && !(await sharedWithGuest(projectId, session.user.id))) notFound();
 
-  // The snapshot is taken alongside the data, so the live stream can tell
-  // whether anything changed between this render and its first poll.
-  const [snapshot, workspaceMembers, workspaceLabels, data, savedViews] = await Promise.all([
-    projectSnapshot(projectId),
+  // The snapshot is taken before the data, so the live stream can tell
+  // whether anything changed between this render and its first poll. Not in
+  // parallel: a change landing between the two reads could make the snapshot
+  // newer than the data, and the page would then stay stale (the next poll
+  // matches it). Taken first, the worst case is one extra refresh.
+  const snapshot = await projectSnapshot(projectId);
+  const [workspaceMembers, workspaceLabels, data, savedViews] = await Promise.all([
     // The team plus this project's guests; never other clients.
     projectAudience(currentWorkspace.id, projectId),
 

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
-import { testDb } from './helpers/db';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 
 /** I2: duplicate a task, and move one to another project. */
 test('duplicate a task with its checklist and labels; move it to another project with its comments (I2)', async ({
@@ -34,8 +34,8 @@ test('duplicate a task with its checklist and labels; move it to another project
   const [doing] = await sql`select id from task_status where project_id = ${ids.Website} and name = 'In Progress'`;
   const taskId = crypto.randomUUID();
   const labelId = crypto.randomUUID();
-  await sql`insert into task (id, title, priority, "order", project_id, status_id)
-    values (${taskId}, 'Hero illustration', 'high', 1, ${ids.Website}, ${doing.id})`;
+  await sql`insert into task (id, number, title, priority, "order", project_id, status_id)
+    values (${taskId}, ${await reserveTaskNumbers(sql, ids.Website)}, 'Hero illustration', 'high', 1, ${ids.Website}, ${doing.id})`;
   await sql`insert into task_assignee (task_id, user_id) values (${taskId}, ${me})`;
   await sql`insert into label (id, workspace_id, name, color) values (${labelId}, ${workspaceId}, 'Design', 'pink')`;
   await sql`insert into task_label (task_id, label_id) values (${taskId}, ${labelId})`;

@@ -1,11 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
-import { testDb } from './helpers/db';
+import { listRow } from './helpers/tasks';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 
 /** P4.4: filters live in the URL, apply to every view, and the list sorts. */
 
 const cards = (page: Page) =>
-  page.locator('[data-testid^="task-"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace('Open task ', '')).sort());
+  page.locator('[data-testid^="task-"][aria-label^="Open task "]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace('Open task ', '')).sort());
 
 test('filter the board and list by assignee, priority, due date and text; sort the list', async ({ page }) => {
   test.setTimeout(60_000);
@@ -19,7 +20,7 @@ test('filter the board and list by assignee, priority, due date and text; sort t
   await page.getByRole('button', { name: /create workspace/i }).click();
   await expect(page).toHaveURL(new RegExp(`/workspaces/${slug}`), { timeout: 15000 });
   await page.getByRole('button', { name: 'Add project' }).click();
-  await page.getByLabel('Name').fill('Filters');
+  await page.getByLabel('Name').fill('Website');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/, { timeout: 15000 });
   const projectUrl = page.url();
@@ -40,7 +41,7 @@ test('filter the board and list by assignee, priority, due date and text; sort t
   let order = 0;
   for (const [title, priority, dueIn, mine, description] of rows) {
     const id = crypto.randomUUID();
-    const num = order + 1;
+    const num = await reserveTaskNumbers(sql, projectId);
     await sql`insert into task (id, number, title, description, priority, due_date, "order", project_id, status_id)
       values (${id}, ${num}, ${title}, ${description}, ${priority}, ${dueIn === null ? null : new Date(Date.now() + dueIn * 86400000).toISOString()}, ${order++}, ${projectId}, ${todo.id})`;
     if (mine) await sql`insert into task_assignee (task_id, user_id) values (${id}, ${me})`;
@@ -82,12 +83,12 @@ test('filter the board and list by assignee, priority, due date and text; sort t
   await page.getByRole('button', { name: 'List' }).click();
   await expect(page).toHaveURL(/view=list/);
   await expect(page).toHaveURL(/due=overdue/);
-  await expect(page.getByRole('button', { name: 'Fix login bug', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Archive old tickets', exact: true })).toHaveCount(0);
+  await expect(listRow(page, 'Fix login bug')).toBeVisible();
+  await expect(listRow(page, 'Archive old tickets')).toHaveCount(0);
 
   // Clear, then sort the list by task name.
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
-  await expect(page.getByRole('button', { name: 'Plan offsite', exact: true })).toBeVisible();
+  await expect(listRow(page, 'Plan offsite')).toBeVisible();
   await page.getByRole('button', { name: /^Sort by Task/ }).click();
   await expect(page).toHaveURL(/sort=title/);
   const listTitles = () =>

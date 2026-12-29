@@ -58,7 +58,7 @@ test('start a project from a built-in template, save one as a template, reuse an
   // A blank project still gets the three default columns and nothing else.
   await createProject(page, 'Blank one');
   await expect(page.getByRole('button', { name: 'Column In Progress options' })).toBeVisible();
-  await expect(page.locator('[data-testid^="task-"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid^="task-"][aria-label^="Open task "]')).toHaveCount(0);
 
   // Settings → Templates lists it; delete it.
   await page.goto(`/workspaces/tpl-${s}/settings?tab=templates`);

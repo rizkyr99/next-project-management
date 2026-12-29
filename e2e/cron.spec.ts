@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
 import { addTask } from './helpers/tasks';
 import { E2E_CRON_SECRET } from './helpers/cron';
-import { testDb } from './helpers/db';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 
 /** P3.3: the daily job sends due-soon reminders once per due date and cleans up. */
 
@@ -46,9 +46,10 @@ test('due-soon reminders: once per due date, not for done or far-off tasks, plus
   await sql`update task set due_date = now() + interval '20 hours' where id = ${welcome.id}`;
   const doneId = crypto.randomUUID();
   const farId = crypto.randomUUID();
-  await sql`insert into task (id, title, project_id, status_id, "order", due_date) values
-    (${doneId}, 'Already shipped', ${projectId}, ${done}, 1, now() + interval '20 hours'),
-    (${farId}, 'Next week', ${projectId}, ${todo}, 2, now() + interval '6 days')`;
+  const n = await reserveTaskNumbers(sql, projectId, 2);
+  await sql`insert into task (id, number, title, project_id, status_id, "order", due_date) values
+    (${doneId}, ${n}, 'Already shipped', ${projectId}, ${done}, 1, now() + interval '20 hours'),
+    (${farId}, ${n + 1}, 'Next week', ${projectId}, ${todo}, 2, now() + interval '6 days')`;
   await sql`insert into task_assignee (task_id, user_id) values (${welcome.id}, ${userId}), (${doneId}, ${userId}), (${farId}, ${userId})`;
 
   // Cleanup fixtures: an expired pending invite and a 91-day-old notification.
@@ -151,10 +152,10 @@ test('trial notices (E2): a trial ending soon is found, and released when the em
 
   // The sidebar counts down, and Billing explains the trial.
   await page.goto(`/workspaces/${slug}`);
-  await expect(page.getByRole('link', { name: /Pro trial, 2 days left/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Studio trial, 2 days left/ })).toBeVisible();
   await page.goto(`/workspaces/${slug}/settings?tab=billing`);
   const billing = page.getByRole('tabpanel', { name: 'Billing' });
-  await expect(billing.getByText('Pro trial', { exact: true })).toBeVisible();
+  await expect(billing.getByText('Studio trial', { exact: true })).toBeVisible();
   await expect(billing).toContainText('no card needed');
   await expect(billing.getByRole('button', { name: 'Upgrade to Pro' })).toBeVisible();
 });
