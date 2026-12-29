@@ -1,5 +1,5 @@
 'use client';
-import { BadgeCheck, LogOut, UserPlus2 } from 'lucide-react';
+import { BadgeCheck, LogOut, Shield, UserPlus2 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import {
   DropdownMenu,
@@ -31,11 +31,14 @@ import { Button } from './ui/button';
 export function Header({
   role,
   projects = [],
+  isAdmin = false,
 }: Readonly<{
   /** The viewer's role in the current workspace, if inside one. */
   role?: 'owner' | 'admin' | 'member' | 'guest';
   /** The workspace's active projects, to share with a guest from the invite form. */
   projects?: { id: string; name: string }[];
+  /** True only for verified operators listed in ADMIN_EMAILS. */
+  isAdmin?: boolean;
 }>) {
   const router = useRouter();
   const { data: session } = authClient.useSession();
@@ -136,6 +139,12 @@ export function Header({
                 <BadgeCheck />
                 Account
               </DropdownMenuItem>
+              {isAdmin && (
+                <DropdownMenuItem onClick={() => router.push('/admin')}>
+                  <Shield />
+                  Admin console
+                </DropdownMenuItem>
+              )}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleLogout}>

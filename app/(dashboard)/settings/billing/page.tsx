@@ -2,8 +2,9 @@ import { Badge } from '@/components/ui/badge';
 import { db } from '@/db/drizzle';
 import { member, subscription, workspace } from '@/db/schema';
 import { auth } from '@/lib/auth';
-import { isPaidPlan, PLAN_DETAILS, type PlanName } from '@/lib/plans';
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { PLAN_DETAILS } from '@/lib/plans';
+import { planState } from '@/lib/subscription';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
@@ -11,8 +12,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 export const metadata: Metadata = { title: 'Billing' };
-
-const PAID = ['active', 'trialing', 'past_due'] as const;
 
 /**
  * E1: plans belong to workspaces, so billing is per workspace (Settings →
@@ -28,7 +27,11 @@ export default async function BillingPage() {
       name: workspace.name,
       role: member.role,
       subPlan: subscription.plan,
-      paid: sql<boolean>`coalesce(${inArray(subscription.status, [...PAID])}, false)`,
+      subStatus: subscription.status,
+      trialEndsAt: workspace.trialEndsAt,
+      planOverride: workspace.planOverride,
+      planOverrideEndsAt: workspace.planOverrideEndsAt,
+      planOverrideNote: workspace.planOverrideNote,
       teamMembers: sql<number>`(select count(*)::int from ${member} m where m.workspace_id = ${workspace.id} and m.role <> 'guest')`,
     })
     .from(member)
@@ -59,8 +62,18 @@ export default async function BillingPage() {
       ) : (
         <ul aria-label='Your workspaces' className='divide-y rounded-lg border'>
           {rows.map((w) => {
-            // The same rule as getWorkspacePlan (lib/subscription.ts).
-            const plan: PlanName = w.paid && isPaidPlan(w.subPlan) ? w.subPlan : 'free';
+            const state = planState(
+              { status: w.subStatus, plan: w.subPlan },
+              w.trialEndsAt,
+              new Date(),
+              { plan: w.planOverride, endsAt: w.planOverrideEndsAt, note: w.planOverrideNote },
+            );
+            const plan = state.paid || state.overridden ? state.plan : 'free';
+            const badgeLabel = state.onTrial
+              ? 'Studio trial'
+              : state.overridden && !state.paid
+                ? `${PLAN_DETAILS[plan].name} · Complimentary`
+                : PLAN_DETAILS[plan].name;
             const canManage = w.role === 'owner' || w.role === 'admin';
             const body = (
               <>
@@ -71,7 +84,7 @@ export default async function BillingPage() {
                     {w.role === 'owner' ? ', you own it' : ''}
                   </span>
                 </span>
-                <Badge variant={plan !== 'free' ? 'default' : 'secondary'}>{PLAN_DETAILS[plan].name}</Badge>
+                <Badge variant={plan !== 'free' || state.onTrial ? 'default' : 'secondary'}>{badgeLabel}</Badge>
                 {canManage && <ChevronRight className='size-4 text-muted-foreground' aria-hidden />}
               </>
             );

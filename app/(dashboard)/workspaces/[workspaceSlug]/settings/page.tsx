@@ -11,6 +11,7 @@ import { TemplateList } from '@/features/templates/components/template-list';
 import { savedTemplatesForSettings } from '@/features/templates/queries';
 import { workspaceStorage } from '@/features/attachments/server';
 import { formatBytes } from '@/lib/plans';
+import { isPolarCustomerId } from '@/lib/polar';
 import { getWorkspacePlanState, getWorkspaceSubscription } from '@/lib/subscription';
 import { WorkspaceBilling } from '@/features/billing/components/workspace-billing';
 import { auth } from '@/lib/auth';
@@ -322,13 +323,17 @@ export default async function WorkspaceSettingsPage({
             <TabsContent value='billing' className='mt-6'>
               <WorkspaceBilling
                 workspaceSlug={workspaceSlug}
-                plan={planState.paid ? planState.plan : 'free'}
+                plan={planState.paid || planState.overridden ? planState.plan : 'free'}
                 trialEndsOn={planState.onTrial ? (planState.trialEndsAt?.toISOString() ?? null) : null}
+                comped={planState.overridden && !planState.paid}
+                compEndsOn={
+                  planState.overridden && !planState.paid ? (planState.overrideEndsAt?.toISOString() ?? null) : null
+                }
                 status={sub?.status ?? null}
-                renewsOn={sub?.polarCurrentPeriodEnd?.toISOString() ?? null}
+                renewsOn={planState.paid ? (sub?.polarCurrentPeriodEnd?.toISOString() ?? null) : null}
                 teamMembers={teamMembers}
                 guests={members.length - teamMembers}
-                hasBillingAccount={Boolean(sub?.polarCustomerId)}
+                hasBillingAccount={isPolarCustomerId(sub?.polarCustomerId)}
                 isOwner={membership.role === 'owner'}
               />
             </TabsContent>
