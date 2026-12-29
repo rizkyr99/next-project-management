@@ -76,6 +76,14 @@ jobs:
           BRANCH_NAME: ci/pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           EXPIRES_AT: ${{ env.EXPIRES }}
 
+      # The copy's schema follows develop; rebuild it from this commit's
+      # migrations so a PR into main (a hotfix) runs against its own schema.
+      - name: Empty the branch
+        run: node scripts/ci/reset-db.mjs
+        env:
+          DATABASE_URL: ${{ steps.branch.outputs.db_url }}
+          BRANCH_ID: ${{ steps.branch.outputs.branch_id }}
+
       - name: Migrate
         run: npm run db:migrate
         env:
