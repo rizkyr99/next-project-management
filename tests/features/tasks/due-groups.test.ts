@@ -103,6 +103,12 @@ describe('dueGroupInZone', () => {
     expect(dueGroupInZone(null, false, 'UTC', utcNow)).toBe('none');
   });
 
+  it("reads a date picked in the app (the writer's local midnight) in the caller's zone", () => {
+    const jakartaMidnight30 = '2026-12-29T17:00:00Z'; // 30 Dec 00:00 in Jakarta
+    expect(dueGroupInZone(jakartaMidnight30, false, 'Asia/Jakarta', utcNow)).toBe('today');
+    expect(dueGroupInZone('2026-12-28T17:00:00Z', false, 'Asia/Jakarta', utcNow)).toBe('overdue');
+  });
+
   it('validates time zone names', () => {
     expect(isValidTimeZone('Asia/Jakarta')).toBe(true);
     expect(isValidTimeZone('UTC')).toBe(true);

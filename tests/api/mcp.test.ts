@@ -335,7 +335,6 @@ describe('get_task by identifier', () => {
     mockSelect
       .mockReturnValueOnce(chain([validUser]))
       .mockReturnValueOnce(chain([{ taskId: '11111111-1111-4111-8111-111111111111', workspaceSlug: 'acme' }]))
-      .mockReturnValueOnce(chain([taskAccessRow()])) // access check while resolving
       .mockReturnValueOnce(chain([taskAccessRow()])) // access check for the details
       .mockReturnValueOnce(chain([{ id: 'st-1', name: 'In progress' }]))
       .mockReturnValueOnce(chain([]))
@@ -356,20 +355,15 @@ describe('get_task by identifier', () => {
           { taskId: 't-a', workspaceSlug: 'acme' },
           { taskId: 't-b', workspaceSlug: 'globex' },
         ]),
-      )
-      .mockReturnValueOnce(chain([taskAccessRow({ taskId: 't-a' })]))
-      .mockReturnValueOnce(chain([taskAccessRow({ taskId: 't-b', workspaceSlug: 'globex' })]));
+      );
 
     const result = await callTool('get_task', { identifier: 'NP-12' });
     expect(result.isError).toBe(true);
     expect(result.text).toContain('acme, globex');
   });
 
-  it("doesn't reveal a task the user can't open", async () => {
-    mockSelect
-      .mockReturnValueOnce(chain([validUser]))
-      .mockReturnValueOnce(chain([{ taskId: 't-a', workspaceSlug: 'acme' }]))
-      .mockReturnValueOnce(chain([taskAccessRow({ taskId: 't-a', role: 'guest', shared: 'proj-1', internal: true })]));
+  it("doesn't reveal a task the user can't open (filtered out in SQL)", async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser])).mockReturnValueOnce(chain([]));
 
     const result = await callTool('get_task', { identifier: 'NP-12' });
     expect(result.isError).toBe(true);

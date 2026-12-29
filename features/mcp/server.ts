@@ -1,7 +1,7 @@
 import 'server-only';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { and, asc, desc, eq, ilike, inArray, isNull, max, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
 import {
@@ -124,8 +124,8 @@ async function nextOrderInColumn(projectId: string, statusId: string): Promise<n
  * Finds the task behind an identifier such as "NP-12" among the workspaces the
  * user belongs to. Project keys are unique per workspace only, so the same
  * identifier can exist in two workspaces; then the caller must name one.
- * Candidates the user can't open (a guest's unshared or internal tasks) are
- * dropped, so the answer never reveals them.
+ * Tasks the user can't open (a guest's unshared or internal tasks) never
+ * count, so the answer never reveals them.
  */
 async function resolveTaskIdentifier(
   userId: string,
@@ -139,24 +139,23 @@ async function resolveTaskIdentifier(
   if (scope.workspaceId) conditions.push(eq(workspace.id, scope.workspaceId));
   else if (scope.workspaceSlug) conditions.push(eq(workspace.slug, scope.workspaceSlug));
 
-  const candidates = await db
+  // Only tasks the user can open, filtered in SQL before the limit: team
+  // members see every task in their workspaces; a guest sees the non-internal
+  // tasks of projects shared with them (the rule in requireTaskAccessForUser).
+  const visible = await db
     .select({ taskId: task.id, workspaceSlug: workspace.slug })
     .from(task)
     .innerJoin(project, eq(project.id, task.projectId))
     .innerJoin(workspace, eq(workspace.id, project.workspaceId))
     .innerJoin(member, and(eq(member.workspaceId, workspace.id), eq(member.userId, userId)))
-    .where(and(...conditions))
+    .leftJoin(projectGuest, and(eq(projectGuest.projectId, project.id), eq(projectGuest.userId, userId)))
+    .where(
+      and(
+        ...conditions,
+        or(ne(member.role, 'guest'), and(isNotNull(projectGuest.projectId), eq(task.internal, false))),
+      ),
+    )
     .limit(10);
-
-  const visible: typeof candidates = [];
-  for (const candidate of candidates) {
-    try {
-      await requireTaskAccessForUser(userId, candidate.taskId, { allowGuests: true });
-      visible.push(candidate);
-    } catch (error) {
-      if (!(error instanceof AuthzError)) throw error;
-    }
-  }
 
   const label = `${parsed.key}-${parsed.number}`;
   if (visible.length === 0) return { error: `No task ${label} found.` };
