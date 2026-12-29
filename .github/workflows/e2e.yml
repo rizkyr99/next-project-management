@@ -36,10 +36,16 @@ jobs:
       NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
       # Placeholders so the app builds and starts without real services. None
       # reach a real service: E2E emails go only to reserved test domains
-      # (lib/email.ts skips them), and no spec calls Stripe or Google.
+      # (lib/email.ts skips them), and no spec calls Polar, Stripe or Google.
       BETTER_AUTH_URL: http://localhost:3000
       GOOGLE_CLIENT_ID: ci-placeholder
       GOOGLE_CLIENT_SECRET: ci-placeholder
+      POLAR_ACCESS_TOKEN: polar_oat_ci_placeholder
+      POLAR_WEBHOOK_SECRET: polar_whs_ci_placeholder
+      POLAR_PRO_PRODUCT_ID: ci-pro
+      POLAR_STUDIO_PRODUCT_ID: ci-studio
+      POLAR_SERVER: sandbox
+      # Stripe: main still bills with it until the Polar release.
       STRIPE_SECRET_KEY: sk_test_ci_placeholder
       STRIPE_WEBHOOK_SECRET: whsec_ci_placeholder
       STRIPE_PRO_PRICE_ID: price_ci_pro
@@ -75,6 +81,14 @@ jobs:
           PARENT_BRANCH_ID: br-muddy-heart-a18vsqxc
           BRANCH_NAME: ci/pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           EXPIRES_AT: ${{ env.EXPIRES }}
+
+      # The copy's schema follows develop; rebuild it from this commit's
+      # migrations so a PR into main (a hotfix) runs against its own schema.
+      - name: Empty the branch
+        run: node scripts/ci/reset-db.mjs
+        env:
+          DATABASE_URL: ${{ steps.branch.outputs.db_url }}
+          BRANCH_ID: ${{ steps.branch.outputs.branch_id }}
 
       - name: Migrate
         run: npm run db:migrate
