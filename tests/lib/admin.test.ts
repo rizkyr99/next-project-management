@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getSession = vi.hoisted(() => vi.fn());
+vi.mock('@/db/drizzle', () => ({ db: {} }));
 vi.mock('@/lib/auth-session', () => ({ getSession }));
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession } } }));
 
