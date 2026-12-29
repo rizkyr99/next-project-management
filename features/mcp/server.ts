@@ -2,6 +2,7 @@ import 'server-only';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, max, ne, notInArray, or, sql } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 import { z } from 'zod';
 import { db } from '@/db/drizzle';
 import {
@@ -38,6 +39,7 @@ import { insertActivity } from '@/lib/activity';
 import { AuthzError, assertStatusInProject, assertWorkspaceMembers, type Role } from '@/lib/authz';
 import { followQuietly } from '@/lib/followers';
 import { RateLimitError, enforceRateLimit } from '@/lib/rate-limit';
+import { batchAssert, isBatchAssertFailure } from '@/lib/batch-guard';
 import { isUniqueViolation } from '@/lib/db-errors';
 import { allocateTaskNumbers } from '@/lib/task-number';
 import type { McpActor } from './auth';
@@ -1923,29 +1925,33 @@ export function createTideMcpServer(actor: McpActor): McpServer {
 
         // Find the tasks, all inside this project.
         let where;
+        let wanted: number | null = null;
         if (args.taskIds) {
-          where = inArray(task.id, [...new Set(args.taskIds)]);
+          const unique = [...new Set(args.taskIds)];
+          where = inArray(task.id, unique);
+          wanted = unique.length;
         } else if (args.identifiers) {
-          const numbers: number[] = [];
+          const numbers = new Set<number>();
           for (const raw of args.identifiers) {
             const parsed = parseTaskIdentifier(raw);
             if (!parsed || parsed.key !== ctx.project.key) {
               return fail(`"${raw}" isn't a task of this project (its key is ${ctx.project.key ?? 'unset'}).`);
             }
-            numbers.push(parsed.number);
+            numbers.add(parsed.number);
           }
-          where = inArray(task.number, [...new Set(numbers)]);
+          // "NP-1" and "NP-01" are the same task: count numbers, not strings.
+          where = inArray(task.number, [...numbers]);
+          wanted = numbers.size;
         } else {
           where = eq(task.statusId, args.fromStatusId!);
         }
         const targets = await db
-          .select({ id: task.id, number: task.number, title: task.title, statusId: task.statusId })
+          .select({ id: task.id, number: task.number, title: task.title, statusId: task.statusId, startDate: task.startDate })
           .from(task)
           .where(and(eq(task.projectId, ctx.project.id), where))
           .orderBy(asc(task.order))
           .limit(MAX_BULK_UPDATE + 1);
 
-        const wanted = args.taskIds ? new Set(args.taskIds).size : args.identifiers ? new Set(args.identifiers.map((i) => i.toUpperCase())).size : null;
         if (wanted !== null && targets.length !== wanted) {
           return fail(`Found ${targets.length} of ${wanted} tasks in this project. Check the IDs.`);
         }
@@ -1955,11 +1961,17 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         if (targets.length === 0) return ok({ count: 0, tasks: [] });
         const ids = targets.map((t) => t.id);
 
-        // Validate everything before the first write.
+        // Validate everything before the first write. These reads give clear
+        // messages; the batch below checks the rules again under row locks.
         let parsedDue: ReturnType<typeof parseDueDateInput> = null;
         if (typeof args.dueDate === 'string') {
           parsedDue = parseDueDateInput(args.dueDate, args.dueHasTime);
           if (!parsedDue) return fail('dueDate must be YYYY-MM-DD or a valid ISO-8601 timestamp.');
+          const dueDay = parsedDue.dayKey;
+          const early = targets.find((t) => t.startDate && t.startDate > dueDay);
+          if (early) {
+            return fail(`${formatTaskId(ctx.project.key, early.number)} starts on ${early.startDate}, after that due date.`);
+          }
         }
         const addAssignees = [...new Set(args.addAssigneeIds ?? [])];
         if (addAssignees.length > 0) await assertWorkspaceMembers(addAssignees, ctx.workspace.id);
@@ -1994,34 +2006,56 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           updates.dueDate = parsedDue.dueDate;
           updates.dueHasTime = parsedDue.dueHasTime;
         }
-        if (Object.keys(updates).length > 0) {
-          await db
-            .update(task)
-            .set(updates)
-            .where(and(inArray(task.id, ids), eq(task.projectId, ctx.project.id)));
-        }
 
+        // One transaction: lock the tasks, check they're all still in this
+        // project, write, then check no task went over the label limit. Any
+        // failed check rolls everything back, so it's all or nothing. Bulk
+        // calls on the same tasks take the same locks and run in turn.
+        const inProject = and(inArray(task.id, ids), eq(task.projectId, ctx.project.id));
+        const statements: BatchItem<'pg'>[] = [
+          db.select({ id: task.id }).from(task).where(inArray(task.id, ids)).for('update'),
+          batchAssert(sql`(select count(*) from ${task} where ${inProject}) = ${ids.length}`),
+        ];
+        if (Object.keys(updates).length > 0) statements.push(db.update(task).set(updates).where(inProject));
         if (args.removeAssigneeIds?.length) {
-          await db
-            .delete(taskAssignee)
-            .where(and(inArray(taskAssignee.taskId, ids), inArray(taskAssignee.userId, args.removeAssigneeIds)));
+          statements.push(
+            db.delete(taskAssignee).where(and(inArray(taskAssignee.taskId, ids), inArray(taskAssignee.userId, args.removeAssigneeIds))),
+          );
         }
         if (addAssignees.length > 0) {
-          await db
-            .insert(taskAssignee)
-            .values(ids.flatMap((taskId) => addAssignees.map((userId) => ({ taskId, userId }))))
-            .onConflictDoNothing();
-          for (const taskId of ids) await followQuietly(taskId, addAssignees);
+          statements.push(
+            db
+              .insert(taskAssignee)
+              .values(ids.flatMap((taskId) => addAssignees.map((userId) => ({ taskId, userId }))))
+              .onConflictDoNothing(),
+          );
         }
         if (removeLabels.size > 0) {
-          await db.delete(taskLabel).where(and(inArray(taskLabel.taskId, ids), inArray(taskLabel.labelId, [...removeLabels])));
+          statements.push(db.delete(taskLabel).where(and(inArray(taskLabel.taskId, ids), inArray(taskLabel.labelId, [...removeLabels]))));
         }
         if (addLabels.length > 0) {
-          await db
-            .insert(taskLabel)
-            .values(ids.flatMap((taskId) => addLabels.map((labelId) => ({ taskId, labelId }))))
-            .onConflictDoNothing();
+          statements.push(
+            db
+              .insert(taskLabel)
+              .values(ids.flatMap((taskId) => addLabels.map((labelId) => ({ taskId, labelId }))))
+              .onConflictDoNothing(),
+            batchAssert(
+              sql`(select coalesce(max(n), 0) from (select count(*) as n from ${taskLabel} where ${inArray(taskLabel.taskId, ids)} group by ${taskLabel.taskId}) counts) <= ${MAX_LABELS_PER_TASK}`,
+            ),
+          );
         }
+        try {
+          await db.batch(statements as [BatchItem<'pg'>, ...BatchItem<'pg'>[]]);
+        } catch (error) {
+          if (isBatchAssertFailure(error)) {
+            return fail(
+              `These tasks changed while updating (one moved to another project, or reached ${MAX_LABELS_PER_TASK} labels). ` +
+                'Nothing was changed. Check them and try again.',
+            );
+          }
+          throw error;
+        }
+        for (const taskId of addAssignees.length > 0 ? ids : []) await followQuietly(taskId, addAssignees);
 
         // One history entry per task whose column changed (the main change on the board).
         const moved = args.statusId ? targets.filter((t) => t.statusId !== args.statusId) : [];

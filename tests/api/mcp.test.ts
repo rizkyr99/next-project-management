@@ -731,6 +731,9 @@ describe('project setup and bulk tools', () => {
     mockBatch.mockResolvedValue([]);
   });
 
+  /** Selects after the queued ones: the row lock and in-batch checks, built but not awaited alone. */
+  const batchSelects = () => mockSelect.mockReturnValue(chain([]));
+
   it('update_project renames and archives, recording both', async () => {
     mockSelect
       .mockReturnValueOnce(chain([validUser]))
@@ -812,7 +815,7 @@ describe('project setup and bulk tools', () => {
     mockSelect
       .mockReturnValueOnce(chain([validUser]))
       .mockReturnValueOnce(chain([projectRow()]))
-      .mockReturnValueOnce(chain([{ id: 't-1', number: 1, title: 'A', statusId: S1 }]));
+      .mockReturnValueOnce(chain([{ id: 't-1', number: 1, title: 'A', statusId: S1, startDate: null }]));
     const result = await callTool('bulk_update_tasks', { projectId: P, identifiers: ['NP-1', 'NP-2'], priority: 'high' });
     expect(result.text).toBe('Found 1 of 2 tasks in this project. Check the IDs.');
     expect(mockUpdate).not.toHaveBeenCalled();
@@ -826,15 +829,52 @@ describe('project setup and bulk tools', () => {
       .mockReturnValueOnce(chain([{ id: S1 }])) // fromStatusId belongs to the project
       .mockReturnValueOnce(
         chain([
-          { id: 't-1', number: 1, title: 'A', statusId: S1 },
-          { id: 't-2', number: 2, title: 'B', statusId: S1 },
+          { id: 't-1', number: 1, title: 'A', statusId: S1, startDate: null },
+          { id: 't-2', number: 2, title: 'B', statusId: S1, startDate: null },
         ]),
       );
+
+    batchSelects();
 
     const result = await callTool('bulk_update_tasks', { projectId: P, fromStatusId: S1, statusId: S2 });
     expect(result.isError).toBe(false);
     expect(result.json()).toMatchObject({ count: 2, tasks: [{ identifier: 'NP-1' }, { identifier: 'NP-2' }] });
-    expect(mockUpdate).toHaveBeenCalledTimes(1);
-    expect(mockInsert).toHaveBeenCalledTimes(1);
+    // Lock, membership check, update: one transaction.
+    expect(mockBatch).toHaveBeenCalledTimes(1);
+    expect(mockBatch.mock.calls[0][0]).toHaveLength(3);
+    expect(mockInsert).toHaveBeenCalledTimes(1); // the activity entries
+  });
+
+  it('bulk_update_tasks counts NP-1 and NP-01 as one task', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: 't-1', number: 1, title: 'A', statusId: S1, startDate: null }]));
+    batchSelects();
+    const result = await callTool('bulk_update_tasks', { projectId: P, identifiers: ['NP-1', 'np-01'], priority: 'high' });
+    expect(result.isError).toBe(false);
+    expect(result.json().count).toBe(1);
+  });
+
+  it('bulk_update_tasks refuses a due date before a task starts', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: 't-1', number: 4, title: 'A', statusId: S1, startDate: '2026-12-20' }]));
+    const result = await callTool('bulk_update_tasks', { projectId: P, identifiers: ['NP-4'], dueDate: '2026-12-10' });
+    expect(result.text).toBe('NP-4 starts on 2026-12-20, after that due date.');
+    expect(mockBatch).not.toHaveBeenCalled();
+  });
+
+  it('bulk_update_tasks reports a change made meanwhile and writes nothing', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: 't-1', number: 1, title: 'A', statusId: S1, startDate: null }]));
+    batchSelects();
+    mockBatch.mockRejectedValueOnce(Object.assign(new Error('division by zero'), { code: '22012' }));
+    const result = await callTool('bulk_update_tasks', { projectId: P, taskIds: ['44444444-4444-4444-8444-444444444444'], priority: 'low' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('Nothing was changed');
   });
 });
