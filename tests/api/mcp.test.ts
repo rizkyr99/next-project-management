@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { chain } from '../helpers/db-mock';
 
 const { mockSelect, mockInsert, mockUpdate, mockDelete, mockGetMcpSession, mockRateLimit } =
@@ -167,7 +167,7 @@ describe('MCP route authentication & HTTP semantics', () => {
 });
 
 describe('MCP protocol tool discovery & execution', () => {
-  it('handles initialize and lists all 10 Tide tools', async () => {
+  it('handles initialize and lists all 12 Tide tools', async () => {
     mockSelect.mockReturnValueOnce(chain([validUser]));
     const initRes = await POST(
       mcpPostRequest(
@@ -208,6 +208,8 @@ describe('MCP protocol tool discovery & execution', () => {
       'list_tasks',
       'list_workspaces',
       'manage_checklist',
+      'my_tasks',
+      'search',
       'update_task',
     ]);
   });
@@ -291,5 +293,215 @@ describe('MCP authz & date helpers', () => {
     expect(parseDueDateInput('2026-02-30')).toBeNull();
     expect(isValidStartDate('2026-12-25')).toBe(true);
     expect(isValidStartDate('2026-02-30')).toBe(false);
+  });
+});
+
+async function callTool(name: string, args: Record<string, unknown>) {
+  const res = await POST(
+    mcpPostRequest(
+      { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name, arguments: args } },
+      { Authorization: 'Bearer tok_valid' },
+    ),
+  );
+  expect(res.status).toBe(200);
+  const payload = await res.json();
+  const text: string = payload.result.content[0].text;
+  return { isError: payload.result.isError === true, text, json: () => JSON.parse(text) };
+}
+
+const taskAccessRow = (overrides: Record<string, unknown> = {}) => ({
+  taskId: '11111111-1111-4111-8111-111111111111',
+  taskNumber: 12,
+  taskTitle: 'Fix footer',
+  taskDescription: null,
+  taskPriority: 'high',
+  taskStartDate: null,
+  taskDueDate: null,
+  taskDueHasTime: false,
+  taskOrder: 0,
+  statusId: 'st-1',
+  internal: false,
+  projectId: 'proj-1',
+  projectKey: 'NP',
+  workspaceId: 'ws-1',
+  workspaceSlug: 'acme',
+  role: 'member',
+  shared: null,
+  ...overrides,
+});
+
+describe('get_task by identifier', () => {
+  it('resolves "np-12" to the task and returns its details', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([{ taskId: '11111111-1111-4111-8111-111111111111', workspaceSlug: 'acme' }]))
+      .mockReturnValueOnce(chain([taskAccessRow()])) // access check while resolving
+      .mockReturnValueOnce(chain([taskAccessRow()])) // access check for the details
+      .mockReturnValueOnce(chain([{ id: 'st-1', name: 'In progress' }]))
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(chain([]));
+
+    const result = await callTool('get_task', { identifier: 'np-12' });
+    expect(result.isError).toBe(false);
+    expect(result.json().task).toMatchObject({ identifier: 'NP-12', title: 'Fix footer', statusName: 'In progress' });
+  });
+
+  it('asks for a workspace when the identifier exists in several', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(
+        chain([
+          { taskId: 't-a', workspaceSlug: 'acme' },
+          { taskId: 't-b', workspaceSlug: 'globex' },
+        ]),
+      )
+      .mockReturnValueOnce(chain([taskAccessRow({ taskId: 't-a' })]))
+      .mockReturnValueOnce(chain([taskAccessRow({ taskId: 't-b', workspaceSlug: 'globex' })]));
+
+    const result = await callTool('get_task', { identifier: 'NP-12' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('acme, globex');
+  });
+
+  it("doesn't reveal a task the user can't open", async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([{ taskId: 't-a', workspaceSlug: 'acme' }]))
+      .mockReturnValueOnce(chain([taskAccessRow({ taskId: 't-a', role: 'guest', shared: 'proj-1', internal: true })]));
+
+    const result = await callTool('get_task', { identifier: 'NP-12' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe('No task NP-12 found.');
+  });
+
+  it('needs exactly one of taskId or identifier', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser]));
+    const result = await callTool('get_task', {});
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe('Provide exactly one of taskId or identifier.');
+  });
+});
+
+describe('my_tasks', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-29T20:00:00Z')); // 30 Dec 03:00 in Jakarta
+    mockGetMcpSession.mockResolvedValue({
+      ...validOAuthSession,
+      accessTokenExpiresAt: new Date('2026-12-29T21:00:00Z'),
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const row = (title: string, dueDate: string | null, overrides: Record<string, unknown> = {}) => ({
+    id: `id-${title}`,
+    number: 1,
+    title,
+    priority: 'medium',
+    statusName: 'To do',
+    startDate: null,
+    dueDate: dueDate ? new Date(dueDate) : null,
+    dueHasTime: false,
+    internal: false,
+    done: false,
+    projectId: 'proj-1',
+    projectKey: 'NP',
+    projectName: 'Website',
+    workspaceSlug: 'acme',
+    ...overrides,
+  });
+
+  it("groups by the caller's calendar day and sorts overdue first", async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(
+        chain([
+          row('Later', '2027-02-01T12:00:00Z'),
+          row('Undated', null),
+          row('Yesterday in Jakarta', '2026-12-29T12:00:00Z'),
+          row('Today', '2026-12-30T12:00:00Z'),
+        ]),
+      );
+
+    const result = await callTool('my_tasks', { timeZone: 'Asia/Jakarta' });
+    expect(result.isError).toBe(false);
+    const body = result.json();
+    expect(body.tasks.map((t: { title: string; dueGroup: string }) => `${t.dueGroup}:${t.title}`)).toEqual([
+      'overdue:Yesterday in Jakarta',
+      'today:Today',
+      'later:Later',
+      'none:Undated',
+    ]);
+    expect(body.tasks[0]).toMatchObject({ identifier: 'NP-1', project: { id: 'proj-1', name: 'Website' } });
+    expect(body.truncated).toBe(false);
+  });
+
+  it('filters by due group and caps the list', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(
+        chain([
+          row('A', '2026-12-01T12:00:00Z'),
+          row('B', '2026-12-02T12:00:00Z'),
+          row('C', '2027-03-01T12:00:00Z'),
+        ]),
+      );
+
+    const body = (await callTool('my_tasks', { dueGroups: ['overdue'], limit: 1 })).json();
+    expect(body.tasks.map((t: { title: string }) => t.title)).toEqual(['A']);
+    expect(body).toMatchObject({ count: 1, truncated: true });
+  });
+
+  it('rejects an unknown time zone', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser]));
+    const result = await callTool('my_tasks', { timeZone: 'Mars/Olympus' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('Unknown time zone');
+  });
+});
+
+describe('search', () => {
+  it('searches every workspace the user belongs to', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(
+        chain([
+          { id: 'ws-1', slug: 'acme', role: 'owner' },
+          { id: 'ws-2', slug: 'globex', role: 'guest' },
+        ]),
+      )
+      // acme: visible projects, then tasks, project matches, comments
+      .mockReturnValueOnce(chain([{ id: 'proj-1', name: 'Website', key: 'WEB' }]))
+      .mockReturnValueOnce(chain([{ id: 't-1', number: 3, title: 'Fix footer', projectId: 'proj-1', statusName: 'To do' }]))
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(
+        chain([{ id: 'c-1', body: 'footer is broken', taskId: 't-1', taskTitle: 'Fix footer', projectId: 'proj-1' }]),
+      )
+      // globex: nothing shared with this guest
+      .mockReturnValueOnce(chain([]));
+
+    const result = await callTool('search', { query: 'footer' });
+    expect(result.isError).toBe(false);
+    const body = result.json();
+    expect(body.tasks).toEqual([
+      {
+        id: 't-1',
+        identifier: 'WEB-3',
+        title: 'Fix footer',
+        statusName: 'To do',
+        project: { id: 'proj-1', name: 'Website' },
+        workspaceSlug: 'acme',
+      },
+    ]);
+    expect(body.comments[0]).toMatchObject({ excerpt: 'footer is broken', taskId: 't-1', workspaceSlug: 'acme' });
+    expect(body.projects).toEqual([]);
+  });
+
+  it('needs at least two characters', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser]));
+    const result = await callTool('search', { query: 'f' });
+    expect(result.isError).toBe(true);
   });
 });

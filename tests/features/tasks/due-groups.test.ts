@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dueGroup, groupByDue, groupByProject } from '@/features/tasks/due-groups';
+import { dueGroup, dueGroupInZone, groupByDue, groupByProject, isValidTimeZone } from '@/features/tasks/due-groups';
 
 // Wednesday 18 Nov 2026, 15:00 local time.
 const now = new Date(2026, 10, 18, 15, 0);
@@ -79,5 +79,33 @@ describe('groupByProject', () => {
     ]);
     expect(groups.map((g) => g.label)).toEqual(['Brand', 'brand kit', 'Website']);
     expect(groups[2].tasks.map((x) => x.id)).toEqual(['d', 'a', 'c']);
+  });
+});
+
+describe('dueGroupInZone', () => {
+  // 29 Dec 2026, 20:00 UTC = 30 Dec 03:00 in Jakarta (UTC+7).
+  const utcNow = new Date('2026-12-29T20:00:00Z');
+
+  it('uses the calendar day in the given zone for timed due dates', () => {
+    const timed = '2026-12-29T22:00:00Z'; // 29 Dec in UTC, 30 Dec in Jakarta
+    expect(dueGroupInZone(timed, true, 'UTC', utcNow)).toBe('today');
+    expect(dueGroupInZone(timed, true, 'Asia/Jakarta', utcNow)).toBe('today');
+    expect(dueGroupInZone('2026-12-29T10:00:00Z', true, 'Asia/Jakarta', utcNow)).toBe('overdue');
+    expect(dueGroupInZone('2026-12-29T10:00:00Z', true, 'UTC', utcNow)).toBe('today');
+  });
+
+  it('reads a date-only due date as its UTC day in every zone', () => {
+    const dateOnly = '2026-12-29T12:00:00Z';
+    expect(dueGroupInZone(dateOnly, false, 'UTC', utcNow)).toBe('today');
+    expect(dueGroupInZone(dateOnly, false, 'Asia/Jakarta', utcNow)).toBe('overdue');
+    expect(dueGroupInZone('2027-01-05T12:00:00Z', false, 'Asia/Jakarta', utcNow)).toBe('week');
+    expect(dueGroupInZone('2027-01-06T12:00:00Z', false, 'Asia/Jakarta', utcNow)).toBe('later');
+    expect(dueGroupInZone(null, false, 'UTC', utcNow)).toBe('none');
+  });
+
+  it('validates time zone names', () => {
+    expect(isValidTimeZone('Asia/Jakarta')).toBe(true);
+    expect(isValidTimeZone('UTC')).toBe(true);
+    expect(isValidTimeZone('Mars/Olympus')).toBe(false);
   });
 });
