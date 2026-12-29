@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { LIMITS, clientIp, rateLimit } from '@/lib/rate-limit';
 import { safeCallbackPath } from '@/lib/safe-redirect';
 import { REPORTING_ENDPOINTS, createNonce, enforcedCsp, isStaticPage, strictCsp } from '@/lib/csp';
+import { LAST_WORKSPACE_COOKIE, LAST_WORKSPACE_MAX_AGE, workspaceSlugFromPath } from '@/lib/last-workspace';
 
 // Better Auth endpoints that take credentials or send email: strict, per IP,
 // against credential stuffing and sign-up spam. Everything else under
@@ -110,7 +111,25 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(login);
   }
 
-  return withCsp(request);
+  const res = withCsp(request);
+
+  // Remember the workspace opened last, so /home reopens it next time.
+  // Prefetches (a sidebar link to another workspace) aren't visits.
+  const isPrefetch =
+    request.headers.has('next-router-prefetch') ||
+    request.headers.get('purpose') === 'prefetch' ||
+    request.headers.get('sec-purpose')?.includes('prefetch') === true;
+  const slug = session && !isPrefetch ? workspaceSlugFromPath(pathname) : null;
+  if (slug && request.cookies.get(LAST_WORKSPACE_COOKIE)?.value !== slug) {
+    res.cookies.set(LAST_WORKSPACE_COOKIE, slug, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: LAST_WORKSPACE_MAX_AGE,
+    });
+  }
+  return res;
 }
 
 /**
