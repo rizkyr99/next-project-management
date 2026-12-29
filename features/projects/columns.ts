@@ -2,8 +2,9 @@ import 'server-only';
 import { and, asc, eq, inArray, max, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { db } from '@/db/drizzle';
-import { task, taskStatus } from '@/db/schema';
+import { project, task, taskStatus } from '@/db/schema';
 import { AuthzError } from '@/lib/authz';
+import { batchAssert, isBatchAssertFailure } from '@/lib/batch-guard';
 import { MAX_STATUSES_PER_PROJECT } from './schema';
 
 /**
@@ -18,19 +19,54 @@ type Batch = [BatchItem<'pg'>, ...BatchItem<'pg'>[]];
 /** A rule the user broke (as opposed to "not found"); its message is shown as-is. */
 export class ColumnRuleError extends Error {}
 
+/**
+ * Locks the project's row for the rest of a batch. Column changes that check
+ * a count take it first, so two of them run one after the other and the
+ * second sees the first's result.
+ */
+const lockProject = (projectId: string) =>
+  db.select({ id: project.id }).from(project).where(eq(project.id, projectId)).for('update');
+
+const columnCount = (projectId: string) =>
+  sql`(select count(*) from ${taskStatus} where ${taskStatus.projectId} = ${projectId})`;
+
+/** Runs a column batch, turning a failed in-batch check into `message`. */
+async function runColumnBatch<T>(statements: Batch, message: string): Promise<T> {
+  try {
+    return (await db.batch(statements)) as T;
+  } catch (error) {
+    if (isBatchAssertFailure(error)) throw new ColumnRuleError(message);
+    throw error;
+  }
+}
+
 export async function addColumn(projectId: string, name: string) {
-  const [{ count, maxOrder }] = await db
-    .select({ count: sql<number>`count(*)::int`, maxOrder: max(taskStatus.order) })
+  // A clear message in the common case; the batch below checks again under the lock.
+  const [{ count }] = await db
+    .select({ count: sql<number>`count(*)::int` })
     .from(taskStatus)
     .where(eq(taskStatus.projectId, projectId));
   if (count >= MAX_STATUSES_PER_PROJECT) {
     throw new ColumnRuleError(`A project can have at most ${MAX_STATUSES_PER_PROJECT} columns.`);
   }
 
-  const [created] = await db
-    .insert(taskStatus)
-    .values({ projectId, name, order: (maxOrder ?? 0) + 1 })
-    .returning({ id: taskStatus.id, name: taskStatus.name, order: taskStatus.order });
+  // Checked again under the project lock, so two additions can't both pass
+  // the cap or take the same order.
+  const [, , [created]] = await runColumnBatch<[unknown, unknown, { id: string; name: string; order: number }[]]>(
+    [
+      lockProject(projectId),
+      batchAssert(sql`${columnCount(projectId)} < ${MAX_STATUSES_PER_PROJECT}`),
+      db
+        .insert(taskStatus)
+        .values({
+          projectId,
+          name,
+          order: sql`(select coalesce(max(${taskStatus.order}), 0) + 1 from ${taskStatus} where ${taskStatus.projectId} = ${projectId})`,
+        })
+        .returning({ id: taskStatus.id, name: taskStatus.name, order: taskStatus.order }),
+    ],
+    `A project can have at most ${MAX_STATUSES_PER_PROJECT} columns.`,
+  );
   return created;
 }
 
@@ -123,10 +159,18 @@ export async function deleteColumn(
             sql` `,
           )} end`,
         })
+        // Only tasks still in this column of this project: one moved away
+        // meanwhile keeps its new place. One that arrived meanwhile isn't
+        // listed, so the column delete below fails on the foreign key and the
+        // whole batch rolls back.
         .where(
-          inArray(
-            task.id,
-            tasksInColumn.map((t) => t.id),
+          and(
+            inArray(
+              task.id,
+              tasksInColumn.map((t) => t.id),
+            ),
+            eq(task.statusId, status.id),
+            eq(task.projectId, projectId),
           ),
         ),
     );
@@ -136,6 +180,11 @@ export async function deleteColumn(
   }
   statements.push(db.delete(taskStatus).where(eq(taskStatus.id, status.id)));
 
-  await db.batch(statements as Batch);
+  // Under the project lock, so two deletes can't both see two columns and
+  // leave none.
+  await runColumnBatch(
+    [lockProject(projectId), batchAssert(sql`${columnCount(projectId)} > 1`), ...statements],
+    'The board changed. Refresh and try again.',
+  );
   return { movedTasks: tasksInColumn.length };
 }

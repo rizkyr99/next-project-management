@@ -50,8 +50,13 @@ function markers() {
   db.batch.mockResolvedValue([]);
 }
 
+/** The batch's writes; the project lock and in-batch check are selects (chains). */
+const writes = <T>(batch: unknown[]) => batch.filter((s) => typeof (s as { kind?: unknown }).kind === 'string') as T[];
+
 beforeEach(() => {
   vi.resetAllMocks();
+  // Selects built for a batch (the project lock and its check) aren't awaited on their own.
+  db.select.mockReturnValue(chain([]));
   vi.mocked(auth.api.getSession).mockResolvedValue({ user: { id: 'u1', name: 'A' } } as never);
   markers();
 });
@@ -95,9 +100,17 @@ describe('deleteStatus', () => {
 
     expect(result).toEqual({ movedTasks: 2 });
     expect(db.batch).toHaveBeenCalledOnce();
-    const batch = db.batch.mock.calls[0][0] as { kind: string; values?: { statusId?: string } }[];
+    const batch = writes<{ kind: string; values?: { statusId?: string } }>(db.batch.mock.calls[0][0]);
     expect(batch.map((s) => s.kind)).toEqual(['update', 'delete']);
     expect(batch[0].values?.statusId).toBe(S2);
+    // Locked and re-checked before the writes.
+    expect(db.batch.mock.calls[0][0]).toHaveLength(4);
+  });
+
+  it('reports a concurrent change when the in-batch check fails', async () => {
+    selects(statusAccess(), [{ id: S1 }, { id: S2 }], []);
+    db.batch.mockRejectedValueOnce(Object.assign(new Error('division by zero'), { code: '22012' }));
+    expect(await deleteStatus({ statusId: S1 })).toEqual({ error: 'The board changed. Refresh and try again.' });
   });
 
   it('hands the default flag to the destination when deleting the default column', async () => {
@@ -105,7 +118,7 @@ describe('deleteStatus', () => {
     const result = await deleteStatus({ statusId: S1, moveTasksTo: S2 });
 
     expect(result).toEqual({ movedTasks: 0 });
-    const batch = db.batch.mock.calls[0][0] as { kind: string; values?: { isDefault?: boolean } }[];
+    const batch = writes<{ kind: string; values?: { isDefault?: boolean } }>(db.batch.mock.calls[0][0]);
     expect(batch.map((s) => s.kind)).toEqual(['update', 'delete']);
     expect(batch[0].values).toEqual({ isDefault: true });
   });
@@ -113,7 +126,7 @@ describe('deleteStatus', () => {
   it('deletes an empty, non-default column without a destination', async () => {
     selects(statusAccess(), [{ id: S1 }, { id: S2 }], []);
     expect(await deleteStatus({ statusId: S1 })).toEqual({ movedTasks: 0 });
-    const batch = db.batch.mock.calls[0][0] as { kind: string }[];
+    const batch = writes<{ kind: string }>(db.batch.mock.calls[0][0]);
     expect(batch.map((s) => s.kind)).toEqual(['delete']);
   });
 
@@ -157,16 +170,27 @@ describe('createStatus', () => {
     expect(db.insert).not.toHaveBeenCalled();
   });
 
-  it('appends after the last column', async () => {
+  it('appends after the last column, under the project lock', async () => {
     db.select.mockReturnValueOnce(chain(projectAccess));
     db.select.mockReturnValueOnce(chain([{ count: 3, maxOrder: 3 }]));
-    const values = vi.fn(() => ({ returning: async () => [{ id: 'new', name: 'Review', order: 4 }] }));
+    const values = vi.fn(() => ({ returning: () => 'insert' }));
     db.insert.mockImplementation(() => ({ values }));
+    db.batch.mockResolvedValueOnce([[], [], [{ id: 'new', name: 'Review', order: 4 }]]);
 
     expect(await createStatus({ projectId: P, name: ' Review ' })).toEqual({
       status: { id: 'new', name: 'Review', order: 4 },
     });
-    expect(values).toHaveBeenCalledWith({ projectId: P, name: 'Review', order: 4 });
+    expect(values).toHaveBeenCalledWith(expect.objectContaining({ projectId: P, name: 'Review' }));
+    expect(db.batch.mock.calls[0][0]).toHaveLength(3);
+  });
+
+  it('turns a cap reached meanwhile into the column-limit message', async () => {
+    db.select.mockReturnValueOnce(chain(projectAccess));
+    db.select.mockReturnValueOnce(chain([{ count: 19, maxOrder: 19 }]));
+    db.insert.mockImplementation(() => ({ values: () => ({ returning: () => 'insert' }) }));
+    db.batch.mockRejectedValueOnce(Object.assign(new Error('division by zero'), { code: '22012' }));
+    const result = await createStatus({ projectId: P, name: 'One more' });
+    expect(result.error).toMatch(/at most 20 columns/);
   });
 });
 
