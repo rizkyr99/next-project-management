@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
-import { testDb } from './helpers/db';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 
 test('My tasks is grouped into overdue, today, next 7 days, later and no due date', async ({ page }) => {
   test.setTimeout(60_000);
@@ -33,8 +33,9 @@ test('My tasks is grouped into overdue, today, next 7 days, later and no due dat
   let order = 100;
   for (const [title, due] of rows) {
     const id = crypto.randomUUID();
-    await sql`insert into task (id, title, priority, due_date, "order", project_id, status_id)
-      values (${id}, ${title}, 'medium', ${due ? due.toISOString() : null}, ${order++}, ${projectId}, ${statusId})`;
+    const number = await reserveTaskNumbers(sql, projectId);
+    await sql`insert into task (id, number, title, priority, due_date, "order", project_id, status_id)
+      values (${id}, ${number}, ${title}, 'medium', ${due ? due.toISOString() : null}, ${order++}, ${projectId}, ${statusId})`;
     await sql`insert into task_assignee (task_id, user_id) values (${id}, ${userId})`;
   }
 

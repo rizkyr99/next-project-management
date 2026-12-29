@@ -68,16 +68,19 @@ test('tasks on the calendar: ranges, drag to reschedule, schedule the undated, P
   const projectUrl = new URL(page.url()).pathname;
   for (const title of ['Kickoff', 'Design', 'Copy']) await addTask(page, 'To Do', title);
 
-  // Dates in this month: Kickoff due on the 10th, Design from the 12th to the 15th, Copy undated.
-  const now = new Date();
-  const on = (day: number) => new Date(now.getFullYear(), now.getMonth(), day);
+  // Dates in July 2027, whose 12th is a Monday (weeks start on Monday): the
+  // 12th–15th and the 19th–22nd each sit inside one week row whatever day
+  // this runs (in the current month a range could wrap and show as two chips
+  // with one name).
+  // Kickoff due on the 10th, Design from the 12th to the 15th, Copy undated.
+  const on = (day: number) => new Date(2027, 6, day);
   const sql = await testDb();
   const projectId = projectUrl.split('/').pop()!;
   await sql`update task set due_date = ${on(10)} where project_id = ${projectId} and title = 'Kickoff'`;
   await sql`update task set start_date = ${localDay(on(12))}, due_date = ${on(15)} where project_id = ${projectId} and title = 'Design'`;
 
   // The workspace is on its Pro trial: the calendar is there.
-  await page.goto(`${projectUrl}?view=calendar`);
+  await page.goto(`${projectUrl}?view=calendar&month=2027-07`);
   const month = on(1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   await expect(page.getByRole('heading', { name: month })).toBeVisible({ timeout: 15000 });
   const chip = (title: string) => page.getByRole('button', { name: new RegExp(`^${title},`) });

@@ -11,3 +11,12 @@ export async function addTask(page: Page, column: string, title: string) {
   await col.getByPlaceholder('Task Name').press('Enter');
   await expect(page.getByRole('button', { name: `Open task ${title}` })).toBeVisible({ timeout: 15000 });
 }
+
+/**
+ * A task's row in the list view. Its button is named with the task's
+ * identifier first ("WEB-3 Fix login bug"), so match the title after it.
+ */
+export function listRow(page: Page, title: string) {
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return page.getByRole('button', { name: new RegExp(`^[A-Z][A-Z0-9]*-\\d+ ${escaped}$`) });
+}

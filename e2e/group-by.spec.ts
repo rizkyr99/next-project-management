@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
-import { testDb } from './helpers/db';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 
 /** I6: group the list and table by assignee, priority, due date or column. */
 test('group the list by assignee and the table by priority; fold a group; the URL keeps it (I6)', async ({
@@ -31,10 +31,11 @@ test('group the list by assignee and the table by priority; fold a group; the UR
   await sql`insert into "user" (id, name, email) values (${teo}, 'Teo', ${`group-teo+${s}@example.com`})`;
   await sql`insert into member (id, workspace_id, user_id, role) values (${crypto.randomUUID()}, ${wsId}, ${teo}, 'member')`;
   const ids = { logo: crypto.randomUUID(), copy: crypto.randomUUID(), photos: crypto.randomUUID() };
-  await sql`insert into task (id, title, priority, "order", project_id, status_id) values
-    (${ids.logo}, 'Logo', 'urgent', 101, ${projectId}, ${todo.id}),
-    (${ids.copy}, 'Copy', 'low', 102, ${projectId}, ${todo.id}),
-    (${ids.photos}, 'Photos', 'low', 103, ${projectId}, ${todo.id})`;
+  const n = await reserveTaskNumbers(sql, projectId, 3);
+  await sql`insert into task (id, number, title, priority, "order", project_id, status_id) values
+    (${ids.logo}, ${n}, 'Logo', 'urgent', 101, ${projectId}, ${todo.id}),
+    (${ids.copy}, ${n + 1}, 'Copy', 'low', 102, ${projectId}, ${todo.id}),
+    (${ids.photos}, ${n + 2}, 'Photos', 'low', 103, ${projectId}, ${todo.id})`;
   await sql`insert into task_assignee (task_id, user_id) values
     (${ids.logo}, ${me}), (${ids.copy}, ${me}), (${ids.copy}, ${teo})`;
 

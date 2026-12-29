@@ -1,6 +1,6 @@
 import { test, expect, type Browser } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
-import { testDb } from './helpers/db';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 import { makePro } from './helpers/plan';
 
 /** C2: internal tasks are the team's; the client and the share link never see them. */
@@ -45,9 +45,10 @@ test('the team hides a task from the client; the client, search and the share li
   await sql`insert into project_guest (project_id, user_id) values (${projectId}, ${guestId})`;
   const [todo] = await sql`select id from task_status where project_id = ${projectId} and name = 'To Do'`;
   const hidden = crypto.randomUUID();
-  await sql`insert into task (id, title, description, "order", project_id, status_id) values
-    (${crypto.randomUUID()}, 'Invoice template', null, 1, ${projectId}, ${todo.id}),
-    (${hidden}, 'Chase late invoice', 'Overdue since March', 2, ${projectId}, ${todo.id})`;
+  const n = await reserveTaskNumbers(sql, projectId, 2);
+  await sql`insert into task (id, number, title, description, "order", project_id, status_id) values
+    (${crypto.randomUUID()}, ${n}, 'Invoice template', null, 1, ${projectId}, ${todo.id}),
+    (${hidden}, ${n + 1}, 'Chase late invoice', 'Overdue since March', 2, ${projectId}, ${todo.id})`;
 
   // The team hides one from the client: badge on the card and in the sheet.
   await owner.page.goto(`${projectUrl}?task=${hidden}`);

@@ -27,3 +27,18 @@ export async function testDb() {
   }
   return sql;
 }
+
+type Sql = Awaited<ReturnType<typeof testDb>>;
+
+/**
+ * Reserves `count` task numbers on a project, like the app does
+ * (lib/task-number.ts), and returns the first. Specs that insert tasks with
+ * SQL need it: `task.number` is required and unique per project, and the
+ * project's counter must move past it so tasks added later don't collide.
+ */
+export async function reserveTaskNumbers(sql: Sql, projectId: string, count = 1): Promise<number> {
+  const [row] = await sql`update project set next_task_number = next_task_number + ${count}
+    where id = ${projectId} returning next_task_number`;
+  if (!row) throw new Error(`Project ${projectId} not found while reserving task numbers`);
+  return Number(row.next_task_number) - count;
+}
