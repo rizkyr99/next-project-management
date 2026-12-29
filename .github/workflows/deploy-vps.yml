@@ -4,17 +4,18 @@ name: Deploy (VPS)
 # shared Caddy (docs/runbooks/vps-deploy.md). Off until the repository
 # variable VPS_DEPLOY_ENABLED is "true".
 #
-# Staging for now: pushes to develop deploy to TIDE_DOMAIN (a test subdomain)
-# while production stays on Vercel. At cutover, switch the branch to main and
-# TIDE_DOMAIN to the production domain. The image build runs `next build`,
-# so a commit that doesn't build never reaches the server.
+# Two instances, picked by branch: main is production (~/tide on TIDE_DOMAIN)
+# and develop is staging (~/tide-staging on TIDE_STAGING_DOMAIN). The image
+# build runs `next build`, so a commit that doesn't build never reaches the
+# server.
 on:
   push:
-    branches: [develop]
+    branches: [main, develop]
   workflow_dispatch:
 
 concurrency:
-  group: deploy-vps
+  # Per branch: one group for both would drop a queued deploy of the other.
+  group: deploy-vps-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -27,13 +28,19 @@ jobs:
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/tide-app
       SHA: ${{ github.sha }}
-      DOMAIN: ${{ vars.TIDE_DOMAIN }}
-      # "staging" for the test subdomain, "production" (default) after cutover.
-      APP_ENV: ${{ vars.TIDE_APP_ENV || 'production' }}
     steps:
-      - name: Check settings
-        run: test -n "$DOMAIN" || { echo "Set the repository variable TIDE_DOMAIN"; exit 1; }
-
+      - name: Pick the instance
+        env:
+          PRODUCTION_DOMAIN: ${{ vars.TIDE_DOMAIN }}
+          STAGING_DOMAIN: ${{ vars.TIDE_STAGING_DOMAIN }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            main)    stack=tide;         domain=$PRODUCTION_DOMAIN; app_env=production; var=TIDE_DOMAIN ;;
+            develop) stack=tide-staging; domain=$STAGING_DOMAIN;    app_env=staging;    var=TIDE_STAGING_DOMAIN ;;
+            *) echo "Only main and develop deploy, not $GITHUB_REF_NAME"; exit 1 ;;
+          esac
+          test -n "$domain" || { echo "Set the repository variable $var"; exit 1; }
+          { echo "STACK=$stack"; echo "DOMAIN=$domain"; echo "APP_ENV=$app_env"; } >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
 
       - uses: docker/setup-buildx-action@v3
@@ -57,7 +64,7 @@ jobs:
             sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
           tags: |
             ${{ env.IMAGE }}:${{ env.SHA }}
-            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -68,29 +75,31 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           source: compose.yaml
-          target: tide
+          target: ${{ env.STACK }}
 
       - name: Start the new version
         uses: appleboy/ssh-action@v1
         env:
           RELEASE_IMAGE: ${{ env.IMAGE }}:${{ env.SHA }}
+          STACK: ${{ env.STACK }}
           DOMAIN: ${{ env.DOMAIN }}
           APP_ENV: ${{ env.APP_ENV }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: RELEASE_IMAGE,DOMAIN,APP_ENV
+          envs: RELEASE_IMAGE,STACK,DOMAIN,APP_ENV
           script: |
             set -e
-            cd ~/tide
-            test -f .env.production || { echo "~/tide/.env.production is missing (see the runbook)"; exit 1; }
+            cd ~/"$STACK"
+            test -f .env.production || { echo "~/$STACK/.env.production is missing (see the runbook)"; exit 1; }
             grep -q '^import /etc/caddy/sites/' ~/kaya/Caddyfile \
               || { echo "The shared Caddy doesn't import ~/kaya/sites yet (see the runbook)"; exit 1; }
 
-            # Compose's own settings (not the app's): which image, which domain.
+            # Compose's own settings (not the app's): which instance, image, domain.
             touch .env
             set_var() { grep -q "^$1=" .env && sed -i "s|^$1=.*|$1=$2|" .env || echo "$1=$2" >> .env; }
+            set_var STACK "$STACK"
             set_var TIDE_IMAGE "$RELEASE_IMAGE"
             set_var DOMAIN "$DOMAIN"
             set_var APP_ENV "$APP_ENV"
@@ -102,6 +111,6 @@ jobs:
             # The site block the shared Caddy imports; reload keeps the old
             # config if this one is invalid.
             mkdir -p ~/kaya/sites
-            printf '%s {\n\tencode zstd gzip\n\treverse_proxy tide-app:3000\n}\n' "$DOMAIN" > ~/kaya/sites/tide.caddy
+            printf '%s {\n\tencode zstd gzip\n\treverse_proxy %s-app:3000\n}\n' "$DOMAIN" "$STACK" > ~/kaya/sites/"$STACK".caddy
             docker exec kaya-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
             docker image prune -f
