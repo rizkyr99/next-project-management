@@ -1,8 +1,11 @@
 # Tide on the VPS: the app and the daily job. HTTPS comes from the Caddy that
 # already runs there (the Kaya stack): the app joins its network as
-# `tide-app`, and the deploy workflow writes the site block that Caddy
+# `<STACK>-app`, and the deploy workflow writes the site block that Caddy
 # imports. See docs/runbooks/vps-deploy.md. Vercel doesn't use this file.
-name: tide
+#
+# One copy per instance, each in its own folder: ~/tide (production) and
+# ~/tide-staging. The folder name is the Compose project name, so containers
+# and volumes don't collide.
 
 services:
   app:
@@ -26,7 +29,8 @@ services:
       default:
       proxy:
         aliases:
-          - tide-app
+          # What the instance's Caddy site block proxies to.
+          - ${STACK:-tide}-app
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

@@ -40,7 +40,7 @@ Project management for small teams, built on the Next.js 16 App Router: workspac
 | Forms and validation | React Hook Form, Zod |
 | Monitoring | Sentry (errors, replays, CSP reports, uptime), Vercel Speed Insights |
 | Testing | Vitest, Playwright, axe-core |
-| Hosting | Vercel (functions, cron), GitHub Actions CI |
+| Hosting | Docker on a VPS behind Caddy (production and staging), GitHub Actions CI |
 
 ---
 
@@ -59,7 +59,7 @@ flowchart LR
   Stripe -->|webhooks| Webhook["/api/stripe/webhook"]
   Webhook --> DB
   App --> Resend
-  Cron["Vercel Cron, daily"] --> Jobs["/api/cron/daily"]
+  Cron["cron service, daily"] --> Jobs["/api/cron/daily"]
   Jobs --> DB
   Proxy --> Redis[("Upstash Redis")]
   App -.->|errors| Sentry
@@ -221,11 +221,11 @@ npm run test:e2e
 
 ## Deployment and operations
 
-- **Hosting:** Vercel. `main` deploys to production; every pull request gets a preview.
-- **Domain:** `tide.ramarizdev.web.id`, a CNAME to Vercel in Cloudflare set to **DNS only**. Cloudflare's proxy would hide visitors' IPs from the per-IP rate limits. Changing the domain means updating `BETTER_AUTH_URL`, the Google OAuth origin and redirect URI, the Stripe webhook URL and the Sentry uptime monitor, then redirecting the old domain.
+- **Hosting:** Docker on the VPS, behind the Caddy it shares with Kaya. `main` deploys to production and `develop` to staging (`tide-staging.rakit.works`); see [docs/runbooks/vps-deploy.md](docs/runbooks/vps-deploy.md). The Vercel project is paused as a fallback.
+- **Domain:** `tide.ramarizdev.web.id`, an A record to the VPS in Cloudflare set to **DNS only**, so Caddy can get its certificate. Cloudflare's proxy would hide visitors' IPs from the per-IP rate limits. Changing the domain means updating `BETTER_AUTH_URL`, the Google OAuth origin and redirect URI, the Stripe webhook URL and the Sentry uptime monitor, then redirecting the old domain.
 - **Flow:** feature branches merge into `develop`; a release pull request from `develop` into `main` ships them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 - **Migrations** are applied to production by hand before a release that needs them, after taking a Neon snapshot branch; see [docs/runbooks/migrations.md](docs/runbooks/migrations.md).
-- **Daily job:** Vercel Cron calls `/api/cron/daily` at 08:00 UTC (due-soon reminders, digest, cleanup).
+- **Daily job:** the `cron` service in `compose.yaml` calls `/api/cron/daily` at 08:00 UTC (due-soon reminders, digest, cleanup).
 - **Health:** `GET /api/health` returns 200 when the database answers, 503 otherwise; a Sentry uptime monitor checks it.
 - **Monitoring and runbooks:** alerts, rollback, backups, secret rotation and Stripe webhook replay are in [docs/runbooks/](docs/runbooks/README.md).
 
