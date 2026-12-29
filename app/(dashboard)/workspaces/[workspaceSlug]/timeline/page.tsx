@@ -1,5 +1,6 @@
 import { db } from '@/db/drizzle';
-import { label, member, project, task, taskAssignee, taskLabel, taskStatus, user } from '@/db/schema';
+import { label, member, project, task, taskApproval, taskAssignee, taskLabel, taskStatus, user } from '@/db/schema';
+import type { ApprovalState } from '@/features/approvals/states';
 import { WorkspaceTimelineView, type WorkspaceTimelineTask } from '@/features/timeline/components/workspace-timeline-view';
 import type { PortfolioProject } from '@/features/timeline/portfolio';
 import { formatTaskId } from '@/features/tasks/identifier';
@@ -7,7 +8,7 @@ import { getSession } from '@/lib/auth-session';
 import { planAllows } from '@/lib/plans';
 import { getWorkspacePlan } from '@/lib/subscription';
 import { getActiveWorkspace } from '@/lib/workspace-context';
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
@@ -48,6 +49,7 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
           currentUserId={session.user.id}
           projects={[]}
           tasks={[]}
+          truncated={false}
           members={[]}
           labels={[]}
         />
@@ -57,6 +59,7 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
 
   // Done means the project's last column, as everywhere else.
   const lastColumnId = sql`(select s.id from ${taskStatus} s where s.project_id = ${task.projectId} order by s."order" desc limit 1)`;
+  const done = sql<boolean>`${task.statusId} = ${lastColumnId}`;
 
   const [projects, rows, members, labels] = await Promise.all([
     db
@@ -69,6 +72,8 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
         id: task.id,
         number: task.number,
         title: task.title,
+        // The search filter matches descriptions too, as in the project views.
+        description: task.description,
         priority: task.priority,
         startDate: task.startDate,
         dueDate: task.dueDate,
@@ -76,7 +81,7 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
         statusId: task.statusId,
         statusName: taskStatus.name,
         statusColor: taskStatus.color,
-        done: sql<boolean>`${task.statusId} = ${lastColumnId}`,
+        done,
         projectId: project.id,
         projectKey: project.key,
       })
@@ -90,8 +95,9 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
           or(isNotNull(task.startDate), isNotNull(task.dueDate)),
         ),
       )
-      .orderBy(asc(task.dueDate))
-      .limit(MAX_TASKS),
+      // Past the cap, open work wins over done work; one extra row tells us the cap was hit.
+      .orderBy(asc(done), asc(task.dueDate))
+      .limit(MAX_TASKS + 1),
     db
       .select({ id: user.id, name: user.name })
       .from(member)
@@ -105,10 +111,12 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
       .orderBy(asc(label.name)),
   ]);
 
+  const truncated = rows.length > MAX_TASKS;
+  if (truncated) rows.length = MAX_TASKS;
   const taskIds = rows.map((r) => r.id);
-  const [assigneeRows, labelRows] =
+  const [assigneeRows, labelRows, approvalRows] =
     taskIds.length === 0
-      ? [[], []]
+      ? [[], [], []]
       : await Promise.all([
           db
             .select({ taskId: taskAssignee.taskId, id: user.id, name: user.name, image: user.image })
@@ -120,7 +128,14 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
             .from(taskLabel)
             .innerJoin(label, eq(label.id, taskLabel.labelId))
             .where(inArray(taskLabel.taskId, taskIds)),
+          // Each task's latest approval round that wasn't withdrawn, for the approval filter.
+          db
+            .selectDistinctOn([taskApproval.taskId], { taskId: taskApproval.taskId, status: taskApproval.status })
+            .from(taskApproval)
+            .where(and(inArray(taskApproval.taskId, taskIds), ne(taskApproval.status, 'cancelled')))
+            .orderBy(taskApproval.taskId, desc(taskApproval.createdAt)),
         ]);
+  const approvalByTask = new Map(approvalRows.map((a) => [a.taskId, a.status as ApprovalState]));
 
   const assigneesByTask = new Map<string, WorkspaceTimelineTask['assignees']>();
   for (const { taskId, ...person } of assigneeRows) {
@@ -141,6 +156,7 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
     identifier: formatTaskId(projectKey, number),
     assignees: assigneesByTask.get(row.id) ?? [],
     labels: labelsByTask.get(row.id) ?? [],
+    approval: approvalByTask.get(row.id) ?? null,
   }));
 
   return (
@@ -152,6 +168,8 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
         currentUserId={session.user.id}
         projects={projects satisfies PortfolioProject[]}
         tasks={tasks}
+        truncated={truncated}
+        showApproval={approvalRows.length > 0}
         members={members}
         labels={labels}
       />

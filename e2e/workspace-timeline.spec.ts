@@ -21,10 +21,15 @@ test('workspace timeline: projects side by side, filters, open a task, Pro only'
   await expect(page).toHaveURL(new RegExp(`/workspaces/${slug}$`), { timeout: 15000 });
 
   const createProject = async (name: string, tasks: string[]) => {
+    const before = new URL(page.url()).pathname;
     await page.getByRole('button', { name: 'Add project' }).click();
     await page.getByLabel('Name').fill(name);
     await page.getByRole('button', { name: 'Create project' }).click();
-    await page.waitForURL(/\/projects\/[0-9a-f-]{36}$/, { timeout: 15000 });
+    // A new project's page, not the one already open (the second project is created from the first's page).
+    await page.waitForURL((url) => /\/projects\/[0-9a-f-]{36}$/.test(url.pathname) && url.pathname !== before, {
+      timeout: 15000,
+    });
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible({ timeout: 15000 });
     for (const title of tasks) await addTask(page, 'To Do', title);
     return new URL(page.url()).pathname.split('/').pop()!;
   };
@@ -72,6 +77,16 @@ test('workspace timeline: projects side by side, filters, open a task, Pro only'
   await page.getByRole('combobox', { name: 'Project' }).click();
   await page.getByRole('option', { name: 'All projects' }).click();
   await expect(groups).toHaveCount(3);
+
+  // Hide done: Mobile app's only task is done, so it drops out; Website stays.
+  await sql`update task set status_id = (select id from task_status where project_id = ${app} order by "order" desc limit 1)
+    where project_id = ${app} and title = 'Prototype'`;
+  await page.goto(`/workspaces/${slug}/timeline?tstart=2027-07-05&done=hide`);
+  await expect(page.getByRole('group', { name: 'Website' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('group', { name: 'Mobile app' })).toHaveCount(0);
+  // A bookmarked project that no longer exists falls back to all projects.
+  await page.goto(`/workspaces/${slug}/timeline?tstart=2027-07-05&project=00000000-0000-4000-8000-000000000000`);
+  await expect(page.getByRole('group', { name: 'Website' })).toBeVisible({ timeout: 15000 });
 
   // A bar opens the task on its project's page.
   await website.getByRole('link', { name: /^Build, Jul 19, 2027 – Jul 30, 2027/ }).click();

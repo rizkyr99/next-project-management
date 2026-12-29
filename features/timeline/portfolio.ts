@@ -67,8 +67,12 @@ export function buildPortfolio<T extends PortfolioTask>(
     groups.push({ project, tasks: list, span: { start, end } });
   }
 
+  // By start, then name; end dates only break a tie between equal names.
   return groups.sort(
-    (a, b) => compareSpans(a.span!, b.span!) || a.project.name.localeCompare(b.project.name, undefined, { sensitivity: 'base' }),
+    (a, b) =>
+      a.span!.start.localeCompare(b.span!.start) ||
+      a.project.name.localeCompare(b.project.name, undefined, { sensitivity: 'base' }) ||
+      a.span!.end.localeCompare(b.span!.end),
   );
 }
 
