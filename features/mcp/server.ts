@@ -12,6 +12,7 @@ import {
   member,
   project,
   projectGuest,
+  projectTemplate,
   task,
   taskAssignee,
   taskLabel,
@@ -21,7 +22,13 @@ import {
 } from '@/db/schema';
 import { MAX_CHECKLIST_ITEMS } from '@/features/checklists/schema';
 import { MAX_LABELS_PER_TASK, MAX_LABELS_PER_WORKSPACE } from '@/features/labels/schema';
+import { ColumnRuleError, addColumn, deleteColumn, reorderColumns, setDefaultColumn } from '@/features/projects/columns';
+import { createProjectInWorkspace } from '@/features/projects/create';
+import { PROJECT_STATUSES } from '@/features/projects/details';
+import { MAX_STATUSES_PER_PROJECT } from '@/features/projects/schema';
 import { STATUS_COLOR_KEYS } from '@/features/projects/status-colors';
+import { moveTaskToProject } from '@/features/tasks/move';
+import { BUILTIN_TEMPLATES } from '@/features/templates/builtin';
 import { PRIORITIES, PRIORITY_RANK } from '@/features/tasks/priority';
 import { dueGroupInZone, isValidTimeZone } from '@/features/tasks/due-groups';
 import { searchWorkspaceForUser } from '@/features/search/query';
@@ -32,7 +39,7 @@ import { AuthzError, assertStatusInProject, assertWorkspaceMembers, type Role } 
 import { followQuietly } from '@/lib/followers';
 import { RateLimitError, enforceRateLimit } from '@/lib/rate-limit';
 import { isUniqueViolation } from '@/lib/db-errors';
-import { allocateTaskNumbers, resolveUniqueProjectKey } from '@/lib/task-number';
+import { allocateTaskNumbers } from '@/lib/task-number';
 import type { McpActor } from './auth';
 import {
   requireChecklistItemAccessForUser,
@@ -46,6 +53,7 @@ const MAX_BULK_CREATE = 50;
 const MY_TASKS_SCAN_LIMIT = 1000;
 const MY_TASK_DUE_GROUPS = ['overdue', 'today', 'week', 'later', 'none'] as const;
 const MAX_ACTIVITY_PAGE = 100;
+const MAX_BULK_UPDATE = 100;
 /** Task events a client guest doesn't see, as in the task's activity panel. */
 const GUEST_HIDDEN_TASK_ACTIONS = ['task.comment_added', 'task.file_added', 'task.file_removed', 'task.visibility_changed'];
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -69,6 +77,7 @@ async function runTool(fn: () => Promise<CallToolResult>): Promise<CallToolResul
   } catch (error) {
     if (error instanceof AuthzError) return fail('Not found or insufficient permissions.');
     if (error instanceof RateLimitError) return fail(error.message);
+    if (error instanceof ColumnRuleError) return fail(error.message);
     if (error instanceof z.ZodError) return fail(error.issues[0]?.message ?? 'Invalid arguments.');
     console.error('[mcp] tool error:', error);
     return fail('Internal error while executing tool.');
@@ -1540,48 +1549,53 @@ export function createTideMcpServer(actor: McpActor): McpServer {
     {
       title: 'Create Project',
       description:
-        'Create an empty project in a workspace with To Do, In Progress and Done columns. ' +
+        'Create a project in a workspace: empty with To Do, In Progress and Done columns, or from a template ' +
+        '(templateId from list_templates) with its columns, tasks, labels and checklists. ' +
         'Its task key (e.g. "NP") comes from the name. Team members only.',
       inputSchema: {
         workspaceId: z.uuid().optional().describe('Workspace UUID'),
         workspaceSlug: z.string().min(1).optional().describe('Workspace URL slug'),
         name: z.string().trim().min(1).max(100).describe('Project name'),
         description: z.string().trim().max(500).optional().describe('Short description'),
+        templateId: z.string().min(1).max(64).optional().describe('Template to start from, e.g. "builtin:website"'),
+        startDate: z.iso.date().optional().describe('YYYY-MM-DD the template schedule counts from (default today)'),
+        timeZone: z.string().max(64).optional().describe('IANA time zone for template due dates (default UTC)'),
       },
       annotations: { destructiveHint: false },
     },
-    async ({ workspaceId, workspaceSlug, name, description }) =>
+    async ({ workspaceId, workspaceSlug, name, description, templateId, startDate, timeZone }) =>
       runTool(async () => {
         if (!workspaceId && !workspaceSlug) return fail('Provide either workspaceId or workspaceSlug.');
+        if (timeZone && !isValidTimeZone(timeZone)) return fail(`Unknown time zone "${timeZone}".`);
         const ctx = await requireWorkspaceMemberForUser(actor.userId, { workspaceId, workspaceSlug });
 
-        const projectId = crypto.randomUUID();
-        const key = await resolveUniqueProjectKey(ctx.workspace.id, name);
-        // One batch (a transaction): a project never exists without its columns.
-        const [[created], statuses] = await db.batch([
-          db
-            .insert(project)
-            .values({ id: projectId, name, key, description: description || null, workspaceId: ctx.workspace.id })
-            .returning({ id: project.id, name: project.name, key: project.key, description: project.description }),
-          db
-            .insert(taskStatus)
-            .values([
-              { name: 'To Do', order: 1, projectId, isDefault: true },
-              { name: 'In Progress', order: 2, projectId },
-              { name: 'Done', order: 3, projectId },
-            ])
-            .returning({ id: taskStatus.id, name: taskStatus.name, order: taskStatus.order }),
-        ]);
-
-        await insertActivity({
+        const created = await createProjectInWorkspace({
           workspaceId: ctx.workspace.id,
           actorId: actor.userId,
-          action: 'project.created',
-          projectId,
-          metadata: { projectName: name },
+          name,
+          description,
+          templateId,
+          startDate,
+          timeZone,
         });
+        if ('error' in created) return fail(created.error);
 
-        return ok({ project: created, workspace: ctx.workspace, statuses });
+        const [statuses, [{ tasks }]] = await Promise.all([
+          db
+            .select({ id: taskStatus.id, name: taskStatus.name, order: taskStatus.order, isDefault: taskStatus.isDefault })
+            .from(taskStatus)
+            .where(eq(taskStatus.projectId, created.project.id))
+            .orderBy(asc(taskStatus.order)),
+          db.select({ tasks: count() }).from(task).where(eq(task.projectId, created.project.id)),
+        ]);
+        const { id, name: projectName, key, description: projectDescription } = created.project;
+        return ok({
+          project: { id, name: projectName, key, description: projectDescription },
+          workspace: ctx.workspace,
+          template: created.templateName ?? null,
+          statuses,
+          taskCount: tasks,
+        });
       }),
   );
 
@@ -1641,6 +1655,396 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           members: rows.map((r) =>
             r.role === 'guest' ? { ...r, sharedProjects: sharedByGuest.get(r.userId) ?? [] } : r,
           ),
+        });
+      }),
+  );
+
+  // 19. update_project
+  server.registerTool(
+    'update_project',
+    {
+      title: 'Update Project',
+      description:
+        "Change a project's name, description, client name, deadline or health status (on_track, at_risk, off_track, done), " +
+        'or archive it (archived: true) or restore it. Archiving keeps everything and is reversible. Team members only.',
+      inputSchema: {
+        projectId: z.uuid().describe('Project UUID'),
+        name: z.string().trim().min(1).max(100).optional(),
+        description: z.string().trim().max(500).nullable().optional().describe('null clears it'),
+        clientName: z.string().trim().max(100).nullable().optional().describe('null clears it'),
+        deadline: z.iso.date().nullable().optional().describe('YYYY-MM-DD, or null to clear'),
+        status: z.enum(PROJECT_STATUSES).nullable().optional().describe('Project health, or null to clear'),
+        archived: z.boolean().optional().describe('true archives the project, false restores it'),
+      },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    async ({ projectId, archived, ...fields }) =>
+      runTool(async () => {
+        const ctx = await requireProjectAccessForUser(actor.userId, projectId);
+
+        const updates: Partial<typeof project.$inferInsert> = {};
+        if (fields.name !== undefined) updates.name = fields.name;
+        if (fields.description !== undefined) updates.description = fields.description || null;
+        if (fields.clientName !== undefined) updates.clientName = fields.clientName || null;
+        if (fields.deadline !== undefined) updates.deadline = fields.deadline;
+        if (fields.status !== undefined) updates.status = fields.status;
+        if (Object.keys(updates).length === 0 && archived === undefined) {
+          return fail('Provide at least one field to update.');
+        }
+
+        if (Object.keys(updates).length > 0) {
+          await db.update(project).set(updates).where(eq(project.id, ctx.project.id));
+          if (fields.name !== undefined && fields.name !== ctx.project.name) {
+            await insertActivity({
+              workspaceId: ctx.workspace.id,
+              actorId: actor.userId,
+              action: 'project.updated',
+              projectId: ctx.project.id,
+              metadata: { from: ctx.project.name, to: fields.name },
+            });
+          }
+        }
+
+        if (archived !== undefined) {
+          const [changed] = await db
+            .update(project)
+            .set({ archivedAt: archived ? new Date() : null })
+            .where(and(eq(project.id, ctx.project.id), archived ? isNull(project.archivedAt) : isNotNull(project.archivedAt)))
+            .returning({ id: project.id });
+          if (changed) {
+            await insertActivity({
+              workspaceId: ctx.workspace.id,
+              actorId: actor.userId,
+              action: archived ? 'project.archived' : 'project.restored',
+              projectId: ctx.project.id,
+              metadata: { projectName: fields.name ?? ctx.project.name },
+            });
+          }
+        }
+
+        const [row] = await db
+          .select({
+            id: project.id,
+            key: project.key,
+            name: project.name,
+            description: project.description,
+            clientName: project.clientName,
+            deadline: project.deadline,
+            status: project.status,
+            archivedAt: project.archivedAt,
+          })
+          .from(project)
+          .where(eq(project.id, ctx.project.id))
+          .limit(1);
+        return ok({ project: row });
+      }),
+  );
+
+  // 20. manage_columns
+  server.registerTool(
+    'manage_columns',
+    {
+      title: 'Manage Board Columns',
+      description:
+        "Shape a project's board: add, rename/recolor, reorder, or delete columns, or set the default column for new tasks. " +
+        'Deleting a column with tasks needs moveTasksTo; tasks are never deleted. ' +
+        'The last column counts as done. Team members only.',
+      inputSchema: {
+        action: z.enum(['add', 'update', 'reorder', 'set_default', 'delete']).describe('Column operation'),
+        projectId: z.uuid().optional().describe('Project UUID (for add and reorder)'),
+        statusId: z.uuid().optional().describe('Column UUID (for update, set_default and delete)'),
+        name: z.string().trim().min(1).max(64).optional().describe('Column name (add, update)'),
+        color: z.enum(STATUS_COLOR_KEYS).nullable().optional().describe('Column color (update)'),
+        statusIds: z
+          .array(z.uuid())
+          .min(1)
+          .max(MAX_STATUSES_PER_PROJECT)
+          .optional()
+          .describe("Every column of the project in the new order (reorder)"),
+        moveTasksTo: z.uuid().optional().describe("Column that receives the deleted column's tasks (delete)"),
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ action, projectId, statusId, name, color, statusIds, moveTasksTo }) =>
+      runTool(async () => {
+        let ctx;
+        let status: { id: string; isDefault: boolean } | null = null;
+        if (action === 'add' || action === 'reorder') {
+          if (!projectId) return fail(`action="${action}" requires projectId.`);
+          ctx = await requireProjectAccessForUser(actor.userId, projectId);
+        } else {
+          if (!statusId) return fail(`action="${action}" requires statusId.`);
+          const [row] = await db
+            .select({ id: taskStatus.id, isDefault: taskStatus.isDefault, projectId: taskStatus.projectId })
+            .from(taskStatus)
+            .where(eq(taskStatus.id, statusId))
+            .limit(1);
+          if (!row) return fail('Not found or insufficient permissions.');
+          ctx = await requireProjectAccessForUser(actor.userId, row.projectId);
+          status = { id: row.id, isDefault: row.isDefault === true };
+        }
+
+        let result: Record<string, unknown> = {};
+        if (action === 'add') {
+          if (!name) return fail('action="add" requires name.');
+          result = { added: await addColumn(ctx.project.id, name) };
+        } else if (action === 'reorder') {
+          if (!statusIds) return fail('action="reorder" requires statusIds.');
+          await reorderColumns(ctx.project.id, statusIds);
+        } else if (action === 'update') {
+          if (name === undefined && color === undefined) return fail('Provide name and/or color to update.');
+          await db
+            .update(taskStatus)
+            .set({ ...(name !== undefined && { name }), ...(color !== undefined && { color }) })
+            .where(eq(taskStatus.id, status!.id));
+        } else if (action === 'set_default') {
+          await setDefaultColumn(ctx.project.id, status!.id);
+        } else {
+          result = await deleteColumn(ctx.project.id, status!, moveTasksTo);
+        }
+
+        const columns = await db
+          .select({ id: taskStatus.id, name: taskStatus.name, order: taskStatus.order, color: taskStatus.color, isDefault: taskStatus.isDefault })
+          .from(taskStatus)
+          .where(eq(taskStatus.projectId, ctx.project.id))
+          .orderBy(asc(taskStatus.order));
+        return ok({ ...result, projectId: ctx.project.id, columns });
+      }),
+  );
+
+  // 21. list_templates
+  server.registerTool(
+    'list_templates',
+    {
+      title: 'List Project Templates',
+      description: "Built-in project templates and the workspace's saved ones, for create_project templateId. Team members only.",
+      inputSchema: {
+        workspaceId: z.uuid().optional().describe('Workspace UUID'),
+        workspaceSlug: z.string().min(1).optional().describe('Workspace URL slug'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId, workspaceSlug }) =>
+      runTool(async () => {
+        if (!workspaceId && !workspaceSlug) return fail('Provide either workspaceId or workspaceSlug.');
+        const ctx = await requireWorkspaceMemberForUser(actor.userId, { workspaceId, workspaceSlug });
+        const saved = await db
+          .select({
+            id: projectTemplate.id,
+            name: projectTemplate.name,
+            description: projectTemplate.description,
+            taskCount: projectTemplate.taskCount,
+          })
+          .from(projectTemplate)
+          .where(eq(projectTemplate.workspaceId, ctx.workspace.id))
+          .orderBy(asc(projectTemplate.name));
+        return ok({
+          builtin: BUILTIN_TEMPLATES.map(({ id, name, description, taskCount }) => ({ id, name, description, taskCount })),
+          saved,
+        });
+      }),
+  );
+
+  // 22. move_task
+  server.registerTool(
+    'move_task',
+    {
+      title: 'Move Task to Another Project',
+      description:
+        'Move a task with its comments, checklist, files and history to another active project in the same workspace. ' +
+        'It lands in the column with the same name, else the default column, and gets a new identifier. Team members only.',
+      inputSchema: {
+        ...taskRefInput,
+        targetProjectId: z.uuid().describe('Project to move the task to'),
+      },
+      annotations: { destructiveHint: false },
+    },
+    async ({ targetProjectId, ...ref }) =>
+      runTool(async () => {
+        const resolved = await resolveTaskRef(actor.userId, ref);
+        if ('error' in resolved) return fail(resolved.error);
+        const ctx = await requireTaskAccessForUser(actor.userId, resolved.taskId);
+
+        const moved = await moveTaskToProject(ctx, targetProjectId, actor.userId);
+        if ('error' in moved) return fail(moved.error);
+        return ok({
+          taskId: ctx.task.id,
+          from: formatTaskId(ctx.project.key, ctx.task.number),
+          identifier: formatTaskId(moved.projectKey, moved.number),
+          project: { id: moved.projectId, name: moved.projectName },
+          column: moved.column,
+        });
+      }),
+  );
+
+  // 23. bulk_update_tasks
+  server.registerTool(
+    'bulk_update_tasks',
+    {
+      title: 'Bulk Update Tasks',
+      description:
+        `Change up to ${MAX_BULK_UPDATE} tasks of one project at once: move column, set priority or due date, ` +
+        'add or remove assignees and labels. Pick tasks by taskIds, identifiers (e.g. ["NP-3", "NP-7"]), ' +
+        'or every task in fromStatusId (e.g. move everything in Review to Done). Team members only.',
+      inputSchema: {
+        projectId: z.uuid().describe('Project UUID'),
+        taskIds: z.array(z.uuid()).min(1).max(MAX_BULK_UPDATE).optional(),
+        identifiers: z.array(z.string().trim().max(20)).min(1).max(MAX_BULK_UPDATE).optional(),
+        fromStatusId: z.uuid().optional().describe('Every task currently in this column'),
+        statusId: z.uuid().optional().describe('Move to this column'),
+        priority: z.enum(PRIORITIES).optional(),
+        dueDate: z.string().nullable().optional().describe('YYYY-MM-DD, ISO-8601 timestamp, or null to clear'),
+        dueHasTime: z.boolean().optional(),
+        addAssigneeIds: z.array(z.string().min(1).max(64)).max(50).optional(),
+        removeAssigneeIds: z.array(z.string().min(1).max(64)).max(50).optional(),
+        addLabelIds: z.array(z.uuid()).max(MAX_LABELS_PER_TASK).optional(),
+        removeLabelIds: z.array(z.uuid()).max(MAX_LABELS_PER_TASK).optional(),
+      },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    async (args) =>
+      runTool(async () => {
+        const selectors = [args.taskIds, args.identifiers, args.fromStatusId].filter((v) => v !== undefined);
+        if (selectors.length !== 1) return fail('Provide exactly one of taskIds, identifiers, or fromStatusId.');
+        const changes = [
+          args.statusId,
+          args.priority,
+          args.dueDate,
+          args.addAssigneeIds?.length,
+          args.removeAssigneeIds?.length,
+          args.addLabelIds?.length,
+          args.removeLabelIds?.length,
+        ];
+        if (changes.every((c) => c === undefined || c === 0)) return fail('Provide at least one change.');
+
+        const ctx = await requireProjectAccessForUser(actor.userId, args.projectId);
+        if (args.statusId) await assertStatusInProject(args.statusId, ctx.project.id);
+        if (args.fromStatusId) await assertStatusInProject(args.fromStatusId, ctx.project.id);
+
+        // Find the tasks, all inside this project.
+        let where;
+        if (args.taskIds) {
+          where = inArray(task.id, [...new Set(args.taskIds)]);
+        } else if (args.identifiers) {
+          const numbers: number[] = [];
+          for (const raw of args.identifiers) {
+            const parsed = parseTaskIdentifier(raw);
+            if (!parsed || parsed.key !== ctx.project.key) {
+              return fail(`"${raw}" isn't a task of this project (its key is ${ctx.project.key ?? 'unset'}).`);
+            }
+            numbers.push(parsed.number);
+          }
+          where = inArray(task.number, [...new Set(numbers)]);
+        } else {
+          where = eq(task.statusId, args.fromStatusId!);
+        }
+        const targets = await db
+          .select({ id: task.id, number: task.number, title: task.title, statusId: task.statusId })
+          .from(task)
+          .where(and(eq(task.projectId, ctx.project.id), where))
+          .orderBy(asc(task.order))
+          .limit(MAX_BULK_UPDATE + 1);
+
+        const wanted = args.taskIds ? new Set(args.taskIds).size : args.identifiers ? new Set(args.identifiers.map((i) => i.toUpperCase())).size : null;
+        if (wanted !== null && targets.length !== wanted) {
+          return fail(`Found ${targets.length} of ${wanted} tasks in this project. Check the IDs.`);
+        }
+        if (targets.length > MAX_BULK_UPDATE) {
+          return fail(`That column has more than ${MAX_BULK_UPDATE} tasks. Update them in smaller groups.`);
+        }
+        if (targets.length === 0) return ok({ count: 0, tasks: [] });
+        const ids = targets.map((t) => t.id);
+
+        // Validate everything before the first write.
+        let parsedDue: ReturnType<typeof parseDueDateInput> = null;
+        if (typeof args.dueDate === 'string') {
+          parsedDue = parseDueDateInput(args.dueDate, args.dueHasTime);
+          if (!parsedDue) return fail('dueDate must be YYYY-MM-DD or a valid ISO-8601 timestamp.');
+        }
+        const addAssignees = [...new Set(args.addAssigneeIds ?? [])];
+        if (addAssignees.length > 0) await assertWorkspaceMembers(addAssignees, ctx.workspace.id);
+        const addLabels = [...new Set(args.addLabelIds ?? [])];
+        if (!(await labelsInWorkspace(addLabels, ctx.workspace.id))) return fail('Unknown label for this workspace.');
+        const removeLabels = new Set(args.removeLabelIds ?? []);
+        if (addLabels.length > 0) {
+          const existing = await db
+            .select({ taskId: taskLabel.taskId, labelId: taskLabel.labelId })
+            .from(taskLabel)
+            .where(inArray(taskLabel.taskId, ids));
+          const byTask = new Map<string, Set<string>>();
+          for (const r of existing) {
+            if (removeLabels.has(r.labelId)) continue;
+            const set = byTask.get(r.taskId) ?? new Set<string>();
+            set.add(r.labelId);
+            byTask.set(r.taskId, set);
+          }
+          const over = targets.find((t) => new Set([...(byTask.get(t.id) ?? []), ...addLabels]).size > MAX_LABELS_PER_TASK);
+          if (over) {
+            return fail(`${formatTaskId(ctx.project.key, over.number)} would have more than ${MAX_LABELS_PER_TASK} labels.`);
+          }
+        }
+
+        const updates: Partial<typeof task.$inferInsert> = {};
+        if (args.statusId) updates.statusId = args.statusId;
+        if (args.priority) updates.priority = args.priority;
+        if (args.dueDate === null) {
+          updates.dueDate = null;
+          updates.dueHasTime = false;
+        } else if (parsedDue) {
+          updates.dueDate = parsedDue.dueDate;
+          updates.dueHasTime = parsedDue.dueHasTime;
+        }
+        if (Object.keys(updates).length > 0) {
+          await db
+            .update(task)
+            .set(updates)
+            .where(and(inArray(task.id, ids), eq(task.projectId, ctx.project.id)));
+        }
+
+        if (args.removeAssigneeIds?.length) {
+          await db
+            .delete(taskAssignee)
+            .where(and(inArray(taskAssignee.taskId, ids), inArray(taskAssignee.userId, args.removeAssigneeIds)));
+        }
+        if (addAssignees.length > 0) {
+          await db
+            .insert(taskAssignee)
+            .values(ids.flatMap((taskId) => addAssignees.map((userId) => ({ taskId, userId }))))
+            .onConflictDoNothing();
+          for (const taskId of ids) await followQuietly(taskId, addAssignees);
+        }
+        if (removeLabels.size > 0) {
+          await db.delete(taskLabel).where(and(inArray(taskLabel.taskId, ids), inArray(taskLabel.labelId, [...removeLabels])));
+        }
+        if (addLabels.length > 0) {
+          await db
+            .insert(taskLabel)
+            .values(ids.flatMap((taskId) => addLabels.map((labelId) => ({ taskId, labelId }))))
+            .onConflictDoNothing();
+        }
+
+        // One history entry per task whose column changed (the main change on the board).
+        const moved = args.statusId ? targets.filter((t) => t.statusId !== args.statusId) : [];
+        if (moved.length > 0) {
+          try {
+            await db.insert(activityLog).values(
+              moved.map((t) => ({
+                workspaceId: ctx.workspace.id,
+                actorId: actor.userId,
+                action: 'task.status_changed',
+                projectId: ctx.project.id,
+                taskId: t.id,
+                metadata: { taskTitle: t.title },
+              })),
+            );
+          } catch (error) {
+            console.error('[mcp] bulk activity insert failed:', error);
+          }
+        }
+
+        return ok({
+          count: targets.length,
+          tasks: targets.map((t) => ({ id: t.id, identifier: formatTaskId(ctx.project.key, t.number), title: t.title })),
         });
       }),
   );
