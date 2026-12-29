@@ -355,7 +355,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         },
         {
           q: 'Is there a free plan?',
-          a: `Yes. Free covers a team of up to three with unlimited projects and tasks, boards, lists, tables, timelines, labels, checklists and the built-in templates. Pro ($${PRO.priceMonthly}/mo flat) adds up to 8 members, calendar view, custom templates and read-only share links. Studio ($${STUDIO.priceMonthly}/mo flat) adds unlimited members, client guests, approvals and workload.`,
+          a: `Yes. Free covers a team of up to three with unlimited projects and tasks, boards, lists, tables, timelines, labels, checklists and the built-in templates. Pro ($${PRO.priceMonthly}/mo flat) adds up to 8 members, calendar view, a workspace timeline of every project, custom templates and read-only share links. Studio ($${STUDIO.priceMonthly}/mo flat) adds unlimited members, client guests, approvals and workload.`,
         },
         {
           q: 'What is a workspace?',
@@ -884,7 +884,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         },
         {
           q: 'Apakah ada paket gratis?',
-          a: `Ya. Paket Free mencakup hingga 3 anggota tim dengan proyek dan tugas tanpa batas, Board, List, Table, Timeline, label, checklist, dan template bawaan. Paket Pro (Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) menambah hingga 8 anggota, Kalender, template kustom, dan tautan bagikan. Paket Studio (Rp ${STUDIO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) membuka anggota tanpa batas, tamu klien, approval, dan Workload.`,
+          a: `Ya. Paket Free mencakup hingga 3 anggota tim dengan proyek dan tugas tanpa batas, Board, List, Table, Timeline, label, checklist, dan template bawaan. Paket Pro (Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) menambah hingga 8 anggota, Kalender, Timeline workspace untuk semua proyek, template kustom, dan tautan bagikan. Paket Studio (Rp ${STUDIO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) membuka anggota tanpa batas, tamu klien, approval, dan Workload.`,
         },
         {
           q: 'Apa itu workspace?',
