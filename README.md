@@ -40,7 +40,7 @@ Project management for small teams, built on the Next.js 16 App Router: workspac
 | Forms and validation | React Hook Form, Zod |
 | Monitoring | Sentry (errors, replays, CSP reports, uptime), Vercel Speed Insights |
 | Testing | Vitest, Playwright, axe-core |
-| Hosting | Vercel (functions, cron), GitHub Actions CI |
+| Hosting | Docker on a VPS behind Caddy (production and staging), GitHub Actions CI |
 
 ---
 
@@ -59,7 +59,7 @@ flowchart LR
   Stripe -->|webhooks| Webhook["/api/stripe/webhook"]
   Webhook --> DB
   App --> Resend
-  Cron["Vercel Cron, daily"] --> Jobs["/api/cron/daily"]
+  Cron["cron service, daily"] --> Jobs["/api/cron/daily"]
   Jobs --> DB
   Proxy --> Redis[("Upstash Redis")]
   App -.->|errors| Sentry
@@ -172,13 +172,14 @@ Validated by [`lib/env.ts`](lib/env.ts); a unit test checks that every variable 
 | `RESEND_API_KEY` | yes | Resend API key, `re_…`. |
 | `EMAIL_FROM` | production | Sender on a domain verified in Resend, e.g. `Tide <notifications@your-domain>`. Locally it falls back to Resend's test sender, which only reaches the Resend account owner. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | production | Contact address shown on the privacy and terms pages. |
-| `CRON_SECRET` | for the daily job | 16+ characters. Vercel Cron sends it to `/api/cron/daily`; without it the job refuses every call. |
+| `CRON_SECRET` | for the daily job | 16+ characters. Vercel Cron (or the `cron` service on a VPS) sends it to `/api/cron/daily`; without it the job refuses every call. |
 | `FEEDBACK_EMAIL` | optional | Where in-app feedback is emailed, with the sender as reply-to. Without it, feedback is still saved in the `feedback` table. |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | production | Upstash Redis for rate limits (`UPSTASH_REDIS_REST_*` also work). Without them, limits fall back to per-process memory, which doesn't hold on Vercel. Not checked by `lib/env.ts`. |
 | `BLOB_READ_WRITE_TOKEN` | for uploads | A **private** Vercel Blob store for images pasted into tasks and comments. Set automatically when the store is connected to the project. Locally, without it, uploads go to `.data/uploads`; on Vercel without it, uploads are off. |
 | `CLOUDFLARE_TURN_KEY_ID` / `CLOUDFLARE_TURN_API_TOKEN` | no | Cloudflare TURN key for calls. Without it, calls use public STUN only. |
 | `NEXT_PUBLIC_APP_URL` | no | Public base URL for links in emails. Defaults to `BETTER_AUTH_URL`. |
 | `VERCEL_ENV` | set by Vercel | `production`, `preview` or `development`. Selects production-only checks and the Sentry environment. |
+| `APP_ENV` | on a VPS | What `VERCEL_ENV` does, off Vercel: `production` turns on the production checks, rate-limit keys and Sentry environment. Set by `compose.yaml`; see [docs/runbooks/vps-deploy.md](docs/runbooks/vps-deploy.md). |
 | `SKIP_ENV_VALIDATION` | no | `1` skips the checks, for unusual builds. |
 
 Test and CI only: `NEXT_PUBLIC_SENTRY_DISABLED=1` keeps a production build from reporting to Sentry; `E2E_SERVER=start` makes Playwright run `next start` (a production build) instead of `next dev`.
@@ -220,11 +221,11 @@ npm run test:e2e
 
 ## Deployment and operations
 
-- **Hosting:** Vercel. `main` deploys to production; every pull request gets a preview.
-- **Domain:** `tide.ramarizdev.web.id`, a CNAME to Vercel in Cloudflare set to **DNS only**. Cloudflare's proxy would hide visitors' IPs from the per-IP rate limits. Changing the domain means updating `BETTER_AUTH_URL`, the Google OAuth origin and redirect URI, the Stripe webhook URL and the Sentry uptime monitor, then redirecting the old domain.
+- **Hosting:** Docker on the VPS, behind the Caddy it shares with Kaya. `main` deploys to production and `develop` to staging (`tide-staging.rakit.works`); see [docs/runbooks/vps-deploy.md](docs/runbooks/vps-deploy.md). The Vercel project is paused as a fallback.
+- **Domain:** `tide.ramarizdev.web.id`, an A record to the VPS in Cloudflare set to **DNS only**, so Caddy can get its certificate. Cloudflare's proxy would hide visitors' IPs from the per-IP rate limits. Changing the domain means updating `BETTER_AUTH_URL`, the Google OAuth origin and redirect URI, the Stripe webhook URL and the Sentry uptime monitor, then redirecting the old domain.
 - **Flow:** feature branches merge into `develop`; a release pull request from `develop` into `main` ships them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 - **Migrations** are applied to production by hand before a release that needs them, after taking a Neon snapshot branch; see [docs/runbooks/migrations.md](docs/runbooks/migrations.md).
-- **Daily job:** Vercel Cron calls `/api/cron/daily` at 08:00 UTC (due-soon reminders, digest, cleanup).
+- **Daily job:** the `cron` service in `compose.yaml` calls `/api/cron/daily` at 08:00 UTC (due-soon reminders, digest, cleanup).
 - **Health:** `GET /api/health` returns 200 when the database answers, 503 otherwise; a Sentry uptime monitor checks it.
 - **Monitoring and runbooks:** alerts, rollback, backups, secret rotation and Stripe webhook replay are in [docs/runbooks/](docs/runbooks/README.md).
 

@@ -1,0 +1,65 @@
+# Tide on the VPS: the app and the daily job. HTTPS comes from the Caddy that
+# already runs there (the Kaya stack): the app joins its network as
+# `<STACK>-app`, and the deploy workflow writes the site block that Caddy
+# imports. See docs/runbooks/vps-deploy.md. Vercel doesn't use this file.
+#
+# One copy per instance, each in its own folder: ~/tide (production) and
+# ~/tide-staging. The folder name is the Compose project name, so containers
+# and volumes don't collide.
+
+services:
+  app:
+    # Set in .env by the deploy workflow (ghcr.io/<owner>/tide-app:<sha>).
+    # Without it, `docker compose build` builds the image on the server.
+    image: ${TIDE_IMAGE:-tide-app}
+    build:
+      context: .
+      args:
+        APP_URL: https://${DOMAIN:?set DOMAIN in .env, e.g. DOMAIN=tide.example.com}
+        APP_ENV: ${APP_ENV:-production}
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-}
+    env_file: .env.production
+    environment:
+      # "staging" on a test subdomain: Polar sandbox allowed, its own
+      # rate-limit keys and Sentry environment.
+      APP_ENV: ${APP_ENV:-production}
+    volumes:
+      - uploads:/app/.data/uploads
+    networks:
+      default:
+      proxy:
+        aliases:
+          # What the instance's Caddy site block proxies to.
+          - ${STACK:-tide}-app
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
+  cron:
+    # The app's image has the script.
+    image: ${TIDE_IMAGE:-tide-app}
+    pull_policy: never
+    command: ["node", "scripts/cron-daily.mjs"]
+    env_file: .env.production
+    depends_on:
+      - app
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  # The Kaya stack's network, where the shared Caddy runs.
+  proxy:
+    name: ${PROXY_NETWORK:-kaya_default}
+    external: true
+
+volumes:
+  uploads:

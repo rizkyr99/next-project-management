@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET() {
   const started = performance.now();
-  const commit = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null;
+  const commit = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GIT_COMMIT_SHA)?.slice(0, 7) ?? null;
   const headers = { 'Cache-Control': 'no-store' };
   try {
     await db.execute(sql`select 1`);
