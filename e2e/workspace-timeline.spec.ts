@@ -21,10 +21,15 @@ test('workspace timeline: projects side by side, filters, open a task, Pro only'
   await expect(page).toHaveURL(new RegExp(`/workspaces/${slug}$`), { timeout: 15000 });
 
   const createProject = async (name: string, tasks: string[]) => {
+    const before = new URL(page.url()).pathname;
     await page.getByRole('button', { name: 'Add project' }).click();
     await page.getByLabel('Name').fill(name);
     await page.getByRole('button', { name: 'Create project' }).click();
-    await page.waitForURL(/\/projects\/[0-9a-f-]{36}$/, { timeout: 15000 });
+    // A new project's page, not the one already open (the second project is created from the first's page).
+    await page.waitForURL((url) => /\/projects\/[0-9a-f-]{36}$/.test(url.pathname) && url.pathname !== before, {
+      timeout: 15000,
+    });
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible({ timeout: 15000 });
     for (const title of tasks) await addTask(page, 'To Do', title);
     return new URL(page.url()).pathname.split('/').pop()!;
   };
