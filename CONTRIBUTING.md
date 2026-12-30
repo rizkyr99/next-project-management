@@ -36,7 +36,7 @@ The description says what changed, why, how it was tested, and anything to do on
 
 1. Open a pull request from `develop` into `main` titled `Release: …`, listing the included pull requests and deploy notes. E2E runs automatically.
 2. If it includes a migration, apply it to production first, after a Neon snapshot branch: [docs/runbooks/migrations.md](docs/runbooks/migrations.md).
-3. Merge. Vercel deploys `main`; check the deployment and `GET /api/health`.
+3. Merge. The Deploy (VPS) workflow deploys `main`; check its run and `GET /api/health`.
 4. Add the changes to [CHANGELOG.md](CHANGELOG.md).
 
 If a deploy breaks production, roll back first: [docs/runbooks/rollback.md](docs/runbooks/rollback.md).

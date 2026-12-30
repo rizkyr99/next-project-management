@@ -38,7 +38,7 @@ Project management for small teams, built on the Next.js 16 App Router: workspac
 | Calls | simple-peer (WebRTC), Cloudflare TURN |
 | UI | Radix UI, Tailwind CSS v4, @dnd-kit, cmdk |
 | Forms and validation | React Hook Form, Zod |
-| Monitoring | Sentry (errors, replays, CSP reports, uptime), Vercel Speed Insights |
+| Monitoring | Sentry (errors, replays, CSP reports, uptime) |
 | Testing | Vitest, Playwright, axe-core |
 | Hosting | Docker on a VPS behind Caddy (production and staging), GitHub Actions CI |
 
@@ -173,7 +173,7 @@ Validated by [`lib/env.ts`](lib/env.ts); a unit test checks that every variable 
 | `RESEND_API_KEY` | yes | Resend API key, `re_…`. |
 | `EMAIL_FROM` | production | Sender on a domain verified in Resend, e.g. `Tide <notifications@your-domain>`. Locally it falls back to Resend's test sender, which only reaches the Resend account owner. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | production | Contact address shown on the privacy and terms pages. |
-| `CRON_SECRET` | for the daily job | 16+ characters. Vercel Cron (or the `cron` service on a VPS) sends it to `/api/cron/daily`; without it the job refuses every call. |
+| `CRON_SECRET` | for the daily job | 16+ characters. The `cron` service sends it to `/api/cron/daily`; without it the job refuses every call. |
 | `FEEDBACK_EMAIL` | optional | Where in-app feedback is emailed, with the sender as reply-to. Without it, feedback is still saved in the `feedback` table. |
 | `ADMIN_EMAILS` | optional | Comma-separated email addresses allowed to access the internal `/admin` console (verified accounts only). When unset, `/admin` is closed to everyone. |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | production | Upstash Redis for rate limits (`UPSTASH_REDIS_REST_*` also work). Without them, limits fall back to per-process memory, which doesn't hold on Vercel. Not checked by `lib/env.ts`. |
@@ -223,7 +223,7 @@ npm run test:e2e
 
 ## Deployment and operations
 
-- **Hosting:** Docker on the VPS, behind the Caddy it shares with Kaya. `main` deploys to production and `develop` to staging (`tide-staging.rakit.works`); see [docs/runbooks/vps-deploy.md](docs/runbooks/vps-deploy.md). The Vercel project is paused as a fallback.
+- **Hosting:** Docker on the VPS, behind the Caddy it shares with Kaya. `main` deploys to production and `develop` to staging (`tide-staging.rakit.works`); see [docs/runbooks/vps-deploy.md](docs/runbooks/vps-deploy.md).
 - **Domain:** `tide.rakit.works`, an A record to the VPS in Cloudflare set to **DNS only**, so Caddy can get its certificate. Cloudflare's proxy would hide visitors' IPs from the per-IP rate limits. Changing the domain means updating the `TIDE_DOMAIN` variable, `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL`, the Google OAuth origin and redirect URI, the Polar webhook URL and the Sentry uptime monitor, then redirecting the old domain.
 - **Old domain:** `tide.ramarizdev.web.id` redirects permanently to `tide.rakit.works` (`~/kaya/sites/tide-legacy-domain.caddy` on the VPS). Keep its DNS: it is still the Resend sending domain for `EMAIL_FROM`.
 - **Flow:** feature branches merge into `develop`; a release pull request from `develop` into `main` ships them (see [CONTRIBUTING.md](CONTRIBUTING.md)).

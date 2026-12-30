@@ -67,7 +67,7 @@ export function McpContent() {
               tabIndex={0}
               role='region'
               aria-label={t.configHeader}
-              className='overflow-x-auto p-5 font-mono text-xs leading-relaxed text-zinc-200 sm:text-sm'>
+              className='overflow-x-auto p-5 font-mono text-xs leading-relaxed text-zinc-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-300 sm:text-sm'>
               <code>{`# Gemini CLI
 gemini mcp add --scope user --transport http tide https://your-tide-domain/api/mcp
 
