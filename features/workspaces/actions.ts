@@ -13,11 +13,14 @@ import { z } from 'zod';
 import { isUniqueViolation } from '@/lib/db-errors';
 import { lockWorkspace, revokeGuestProjects, unassignFromWorkspaceTasks } from '@/lib/membership';
 import { gettingStartedQueries } from '@/lib/onboarding';
+import { workspaceUrlCandidates } from '@/lib/workspace-url';
 import { workspaceFormSchema } from './schema';
 
 // Same rules as the client form, enforced again on the server.
 const createWorkspaceSchema = workspaceFormSchema.extend({
   description: workspaceFormSchema.shape.description.nullable(),
+  /** The URL was filled in from the name: if it's taken, use a similar one. */
+  urlFromName: z.boolean().optional(),
 });
 
 export async function createWorkspace(
@@ -40,31 +43,34 @@ export async function createWorkspace(
     // The workspace and its owner membership are written in one batch (a single
     // transaction), so a failure can never leave a workspace without an owner.
     const workspaceId = crypto.randomUUID();
+    const slugs = validated.urlFromName ? workspaceUrlCandidates(validated.url) : [validated.url];
 
-    try {
-      await db.batch([
-        db.insert(workspace).values({
-          id: workspaceId,
-          name: validated.name,
-          slug: validated.url,
-          description: validated.description,
-          userId,
-          trialEndsAt,
-        }),
-        db.insert(member).values({ workspaceId, userId, role: 'owner' }),
-        // P4.3: every new workspace starts with a short guided project.
-        ...gettingStartedQueries(workspaceId),
-      ]);
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        return { error: 'That workspace URL is already taken' };
+    for (const slug of slugs) {
+      try {
+        await db.batch([
+          db.insert(workspace).values({
+            id: workspaceId,
+            name: validated.name,
+            slug,
+            description: validated.description,
+            userId,
+            trialEndsAt,
+          }),
+          db.insert(member).values({ workspaceId, userId, role: 'owner' }),
+          // P4.3: every new workspace starts with a short guided project.
+          ...gettingStartedQueries(workspaceId),
+        ]);
+      } catch (error) {
+        if (isUniqueViolation(error)) continue;
+        console.error('Workspace Creation Error:', error);
+        return { error: 'Failed to create workspace. Please try again.' };
       }
-      console.error('Workspace Creation Error:', error);
-      return { error: 'Failed to create workspace. Please try again.' };
+
+      revalidatePath(`/workspaces/${slug}`, 'layout');
+      return { slug };
     }
 
-    revalidatePath(`/workspaces/${validated.url}`, 'layout');
-    return { slug: validated.url };
+    return { error: 'That workspace URL is already taken', field: 'url' as const };
   });
 }
 

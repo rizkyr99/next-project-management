@@ -44,7 +44,7 @@ export function CreateWorkspaceDialog({ onSuccess }: Readonly<{ onSuccess?: () =
           </DialogDescription>
         </DialogHeader>
         <div className='mt-4'>
-          <CreateWorkspaceForm onSuccess={handleSuccess} />
+          <CreateWorkspaceForm onSuccess={handleSuccess} onCancel={() => setOpen(false)} />
         </div>
       </DialogContent>
     </Dialog>

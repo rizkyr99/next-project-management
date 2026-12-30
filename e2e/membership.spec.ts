@@ -48,6 +48,11 @@ test('transfer ownership, then the old owner leaves and is unassigned', async ({
     insert into task_assignee (task_id, user_id)
     select t.id, ${ownerId} from task t join project p on p.id = t.project_id where p.workspace_id = ${wsId}`;
 
+  // A member has no Billing tab: a link to it shows their workspaces' plans instead.
+  await heir.page.goto(`/workspaces/${slug}/settings?tab=billing`);
+  await expect(heir.page).toHaveURL(/\/settings\/billing$/);
+  await expect(heir.page.getByRole('list', { name: 'Your workspaces' })).toContainText(`Own WS ${s}`);
+
   // The owner can't leave yet: the danger zone explains why and offers no button.
   await owner.page.goto(`/workspaces/${slug}/settings`);
   await owner.page.getByRole('tab', { name: 'Danger zone' }).click();
