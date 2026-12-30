@@ -4,24 +4,21 @@ import { useLocale } from '@/components/locale-provider';
 import { Button } from '@/components/ui/button';
 import { MARKETING_COPY } from '@/lib/i18n/marketing';
 import { STUDIO_URL } from '@/lib/site';
-import clientApproval from '@/public/marketing/client-approval.webp';
-import clientBoard from '@/public/marketing/client-board.webp';
-import milestones from '@/public/marketing/milestones.webp';
-import workspaceTimeline from '@/public/marketing/workspace-timeline.webp';
+import { cn } from '@/lib/utils';
 import { ArrowRight, Bot, ChartGantt, CopyPlus, Hash, Link2, Mail, MessageSquareLock } from 'lucide-react';
-import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CostCalculator } from './cost-calculator';
 import { PricingTable } from './pricing-table';
+import { ProductShot, type ProductShotName } from './product-shot';
 
 const FEATURE_ICONS = [MessageSquareLock, ChartGantt, Hash, CopyPlus, Link2, Mail];
-const STEP_IMAGES = [
-  { image: milestones },
-  { image: clientBoard },
-  { image: clientApproval, imageClass: 'max-w-[560px]' },
+const STEP_SHOTS: { shot: ProductShotName; shotClass?: string; wide?: boolean }[] = [
+  { shot: 'milestones' },
+  { shot: 'clientBoard' },
+  { shot: 'approval', shotClass: 'max-w-[560px]' },
   // The one step about breadth: the whole roadmap, at full width.
-  { image: workspaceTimeline, wide: true },
+  { shot: 'timeline', wide: true },
 ];
 
 export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
@@ -34,7 +31,7 @@ export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
       <section aria-labelledby='hero-title' className='relative overflow-hidden'>
         <div className='mx-auto max-w-6xl px-4 pt-12 sm:px-6 sm:pt-20'>
           <div className='mb-5 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border bg-card px-3 py-1.5 sm:rounded-full sm:py-1 text-xs text-muted-foreground'>
-            <span className='font-medium text-primary'>{t.newBadge}</span>
+            <span className='font-medium text-primary dark:text-blue-400'>{t.newBadge}</span>
             <span>{t.newBanner}</span>
             <Link href='/changelog' className='font-medium text-foreground hover:underline'>
               {t.seeUpdates}
@@ -78,7 +75,7 @@ export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
           </div>
           <ol className='mt-16 space-y-20 sm:mt-20 sm:space-y-28'>
             {t.moments.map((m, i) => (
-              <Step key={m.title} number={i + 1} {...m} {...STEP_IMAGES[i]} />
+              <Step key={m.title} number={i + 1} {...m} {...STEP_SHOTS[i]} />
             ))}
           </ol>
         </div>
@@ -102,7 +99,7 @@ export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
             const Icon = FEATURE_ICONS[i];
             return (
               <li key={f.title} className='space-y-2'>
-                <Icon className='size-5 text-primary' aria-hidden />
+                <Icon className='size-5 text-primary dark:text-blue-400' aria-hidden />
                 <h3 className='font-semibold'>{f.title}</h3>
                 <p className='text-sm leading-relaxed text-muted-foreground'>{f.body}</p>
               </li>
@@ -113,7 +110,7 @@ export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
         {/* MCP spotlight */}
         <div className='mt-16 flex flex-col items-start justify-between gap-6 rounded-2xl border bg-mist p-6 sm:p-8 md:flex-row md:items-center'>
           <div className='max-w-2xl space-y-2'>
-            <span className='inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary'>
+            <span className='inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary dark:text-blue-400'>
               <Bot className='size-4' aria-hidden />
               {t.mcpEyebrow}
             </span>
@@ -159,7 +156,7 @@ export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
       <section className='border-t bg-mist py-16 sm:py-20'>
         <div className='mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 sm:px-6 md:flex-row md:items-center'>
           <div className='max-w-2xl space-y-2.5'>
-            <p className='text-xs font-semibold uppercase tracking-wider text-primary'>{t.studioEyebrow}</p>
+            <p className='text-xs font-semibold uppercase tracking-wider text-primary dark:text-blue-400'>{t.studioEyebrow}</p>
             <h2 className='font-display text-2xl font-bold tracking-[-0.025em] sm:text-3xl'>{t.studioTitle}</h2>
             <p className='text-sm leading-relaxed text-mist-foreground'>{t.studioBody}</p>
           </div>
@@ -215,9 +212,9 @@ function Step({
   title,
   body,
   plans,
-  image,
+  shot,
   alt,
-  imageClass,
+  shotClass,
   wide,
 }: Readonly<{
   number: number;
@@ -225,9 +222,9 @@ function Step({
   title: string;
   body: string[];
   plans: string;
-  image: typeof milestones;
+  shot: ProductShotName;
   alt: string;
-  imageClass?: string;
+  shotClass?: string;
   wide?: boolean;
 }>) {
   // Sides alternate, so the eye zigzags down the steps.
@@ -258,11 +255,11 @@ function Step({
         <p className='mt-4 text-sm font-medium text-mist-foreground'>{plans}</p>
       </div>
       <div className={reverse ? 'md:order-1' : ''}>
-        <Image
-          src={image}
+        <ProductShot
+          shot={shot}
           alt={alt}
           sizes={wide ? '(min-width: 1152px) 1104px, 100vw' : '(min-width: 768px) 60vw, 100vw'}
-          className={`h-auto w-full rounded-xl border bg-card shadow-[0_18px_44px_-22px_rgb(30_40_110/0.35)] ${imageClass ?? ''}`}
+          className={cn('shadow-[0_18px_44px_-22px_rgb(30_40_110/0.35)]', shotClass)}
         />
       </div>
     </li>

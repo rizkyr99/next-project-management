@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { registerAndLogin } from './helpers/auth';
@@ -13,7 +13,9 @@ import { makePro } from './helpers/plan';
  *
  *   MARKETING_SHOTS=1 E2E_SERVER=start npx playwright test marketing-shots
  *
- * and it writes public/marketing/*.webp.
+ * and it writes public/marketing/*.webp (each with a -dark twin). The share
+ * cards in public/og are made from those, so run this again after changing
+ * either: add `-g "share cards"` for the cards alone.
  */
 test.skip(!process.env.MARKETING_SHOTS, 'Set MARKETING_SHOTS=1 to regenerate the landing page screenshots.');
 
@@ -41,6 +43,21 @@ async function person(browser: Browser, email: string, name: string) {
 async function save(png: Buffer, name: string) {
   await mkdir(OUT, { recursive: true });
   await sharp(png).webp({ quality: 82 }).toFile(path.join(OUT, `${name}.webp`));
+}
+
+/** One shot in each theme: `name` and `name-dark`. */
+async function saveBoth(page: Page, take: () => Promise<Buffer>, name: string) {
+  const setDark = (dark: boolean) =>
+    page.evaluate((d) => {
+      document.documentElement.classList.toggle('dark', d);
+      document.documentElement.style.colorScheme = d ? 'dark' : 'light';
+    }, dark);
+  await save(await take(), name);
+  await setDark(true);
+  await page.waitForTimeout(400); // colour transitions
+  await save(await take(), `${name}-dark`);
+  await setDark(false);
+  await page.waitForTimeout(400); // the next shot must not catch it fading back
 }
 
 async function fromTemplate(page: Page, name: string, template: string, start: string) {
@@ -210,7 +227,7 @@ test('landing page screenshots (E4)', async ({ browser }) => {
   const signOff = owner.getByRole('listitem', { name: 'Design sign-off' });
   await expect(signOff.getByText('0 of 2 done')).toBeVisible({ timeout: 15000 });
   await owner.waitForTimeout(800);
-  await save(await owner.screenshot({ clip: { x: 257, y: 62, width: 803, height: 640 } }), 'milestones');
+  await saveBoth(owner, () => owner.screenshot({ clip: { x: 257, y: 62, width: 803, height: 640 } }), 'milestones');
   await owner.setViewportSize({ width: 1440, height: 900 });
 
   await owner.goto(`/workspaces/${slug}/timeline?tzoom=months&tstart=${day(-14)}`);
@@ -219,13 +236,25 @@ test('landing page screenshots (E4)', async ({ browser }) => {
   await owner.getByRole('button', { name: 'Hide Acme website tasks' }).click();
   await expect(owner.getByRole('group', { name: 'Initech content' })).toBeInViewport();
   await owner.waitForTimeout(800);
-  await save(await owner.screenshot({ clip: { x: 257, y: 145, width: 1183, height: 755 } }), 'workspace-timeline');
+  await saveBoth(owner, () => owner.screenshot({ clip: { x: 257, y: 145, width: 1183, height: 755 } }), 'workspace-timeline');
 
   // The shots below show a tight week: Globex due soon, and no past dates on finished cards.
   await globexDeadline(3);
   await sql`update task set start_date = null where project_id in (select id from project where workspace_id = ${ws})`;
   await sql`update task set due_date = null where title = any(${['Kickoff call', 'Sitemap and content plan', 'Wireframes', 'Discovery workshop']})
     and project_id in (select id from project where workspace_id = ${ws})`;
+
+  // The hero: the studio's own board, and just its columns for phones.
+  await owner.goto(acme);
+  await expect(owner.locator('[aria-label="Open task Visual design"]')).toContainText('Awaiting approval', { timeout: 15000 });
+  await owner.waitForTimeout(800);
+  await saveBoth(owner, () => owner.screenshot({ clip: { x: 0, y: 0, width: 1440, height: 625 } }), 'board');
+  const columns = (await owner.locator('[aria-label="Open task Build"]').boundingBox())!;
+  await saveBoth(
+    owner,
+    () => owner.screenshot({ clip: { x: columns.x - 20, y: columns.y - 60, width: 750, height: 430 } }),
+    'board-mobile',
+  );
 
   // 1. The client's view: the request waiting for them, and the conversation.
   clientSheet = await openTask(client, acme, 'Visual design');
@@ -236,17 +265,19 @@ test('landing page screenshots (E4)', async ({ browser }) => {
   const sheetBox = (await clientSheet.boundingBox())!;
   const fromBox = (await clientApproval.boundingBox())!;
   const toBox = (await clientSheet.getByRole('list', { name: 'Comments' }).boundingBox())!;
-  await save(
-    await client.screenshot({
-      clip: { x: sheetBox.x, y: fromBox.y - 20, width: sheetBox.width, height: toBox.y + toBox.height - fromBox.y + 36 },
-    }),
+  await saveBoth(
+    client,
+    () =>
+      client.screenshot({
+        clip: { x: sheetBox.x, y: fromBox.y - 20, width: sheetBox.width, height: toBox.y + toBox.height - fromBox.y + 36 },
+      }),
     'client-approval',
   );
   await client.keyboard.press('Escape');
   await expect(clientSheet).toBeHidden();
   await client.waitForTimeout(500);
   // The sidebar (only Acme, under "Shared with you") and the board, legible at half the page's width.
-  await save(await client.screenshot({ clip: { x: 0, y: 0, width: 960, height: 500 } }), 'client-board');
+  await saveBoth(client, () => client.screenshot({ clip: { x: 0, y: 0, width: 960, height: 500 } }), 'client-board');
 
   // 2. The studio overview the next morning.
   await owner.goto(`/workspaces/${slug}`);
@@ -262,7 +293,49 @@ test('landing page screenshots (E4)', async ({ browser }) => {
     width: top!.width + pad * 2,
     height: Math.max(left!.y + left!.height, right!.y + right!.height) - top!.y + pad * 2,
   };
-  await save(await owner.screenshot({ clip, fullPage: true }), 'overview');
+  await saveBoth(owner, () => owner.screenshot({ clip, fullPage: true }), 'overview');
 
   void globex;
+});
+
+/** The card people see when a page is shared: [file, headline, product shot]. */
+const CARDS: [string, string, string | null][] = [
+  ['home', 'Client work, without the email chains.', 'board'],
+  ['features', 'Plan, work and sign off in one calm workspace.', 'milestones'],
+  ['mcp', 'Your AI agents, natively connected to Tide.', null],
+  ['compare', 'Flat pricing, client approvals built in.', 'client-approval'],
+  ['pricing', 'One flat price for the whole workspace.', 'overview'],
+  ['changelog', 'What’s new in Tide.', 'workspace-timeline'],
+  ['help', 'Help and guides for Tide.', 'client-board'],
+];
+
+test('share cards', async ({ browser }) => {
+  const root = path.join(__dirname, '..');
+  const data = async (file: string, type: string) => `data:${type};base64,${(await readFile(path.join(root, file))).toString('base64')}`;
+  const font = await data('app/fonts/schibsted-grotesk-latin.woff2', 'font/woff2');
+  const mono = await data('app/fonts/geist-mono-latin.woff2', 'font/woff2');
+  const icon = await data('app/icon.svg', 'image/svg+xml');
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+  await mkdir(path.join(root, 'public/og'), { recursive: true });
+  for (const [file, headline, shot] of CARDS) {
+    const picture = shot
+      ? `<img class="shot" src="${await data(`public/marketing/${shot}.webp`, 'image/webp')}">`
+      : `<div class="shot chat"><p>Set up Discovery, Design and Build milestones, and put the matching tasks in each.</p>
+          <ul><li>manage_milestones</li><li>list_tasks</li><li>bulk_update_tasks</li></ul></div>`;
+    await page.setContent(`<style>
+      @font-face { font-family: Display; src: url(${font}); font-weight: 400 900 }
+      @font-face { font-family: Mono; src: url(${mono}) }
+      * { margin: 0; box-sizing: border-box }
+      body { width: 1200px; height: 630px; overflow: hidden; position: relative; background: #eceffa; color: #0b0b0f; font-family: Display }
+      .brand { position: absolute; left: 64px; top: 60px; display: flex; align-items: center; gap: 14px; font-size: 44px; font-weight: 800; letter-spacing: -.04em; line-height: 1 }
+      .brand img { width: 56px }
+      h1 { position: absolute; left: 64px; bottom: 60px; width: 500px; font-size: 68px; font-weight: 700; line-height: 1.04; letter-spacing: -.035em; text-wrap: balance }
+      .shot { position: absolute; left: 610px; top: 60px; height: 660px; border-radius: 18px; border: 1px solid #d5d9ea; background: #fff; box-shadow: 0 30px 70px -24px rgb(30 40 110 / .4) }
+      .chat { width: 700px; padding: 48px 160px 0 44px; font-size: 34px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em }
+      .chat ul { list-style: none; padding: 0; margin-top: 36px; font: 26px Mono; letter-spacing: 0 }
+      .chat li { margin-top: 14px; padding: 12px 18px; border-radius: 10px; background: #eceffa; color: #2a3bbf; width: fit-content }
+    </style><div class="brand"><img src="${icon}">tide</div><h1>${headline}</h1>${picture}`);
+    await page.evaluate(() => document.fonts.ready);
+    await sharp(await page.screenshot()).jpeg({ quality: 86, mozjpeg: true }).toFile(path.join(root, `public/og/${file}.jpg`));
+  }
 });

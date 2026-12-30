@@ -1,8 +1,8 @@
 import { getImageProps } from 'next/image';
 import boardDark from '@/public/marketing/board-dark.webp';
-import boardDarkMobile from '@/public/marketing/board-dark-mobile.webp';
-import boardLight from '@/public/marketing/board-light.webp';
-import boardLightMobile from '@/public/marketing/board-light-mobile.webp';
+import boardDarkMobile from '@/public/marketing/board-mobile-dark.webp';
+import boardLight from '@/public/marketing/board.webp';
+import boardLightMobile from '@/public/marketing/board-mobile.webp';
 
 const PHONE = '(max-width: 639px)';
 
@@ -16,7 +16,7 @@ export function HeroShot() {
   return (
     <>
       <Shot
-        alt='A Tide board for a spring launch: To Do, In Progress, Review and Done columns with tasks, priorities, due dates and assignees.'
+        alt='A Tide board for a client website: To Do, In Progress, Client review and Done columns with tasks, priorities, due dates and assignees.'
         desktop={boardLight}
         mobile={boardLightMobile}
         className='block dark:hidden'

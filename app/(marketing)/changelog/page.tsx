@@ -1,11 +1,12 @@
-import type { Metadata } from 'next';
 import { ChangelogContent } from '../_components/changelog-content';
+import { pageMetadata } from '../_lib/page-metadata';
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: 'Changelog',
   description: 'Recent updates, improvements and new capabilities shipped in Tide.',
-  alternates: { canonical: '/changelog' },
-};
+  path: '/changelog',
+  card: 'changelog',
+});
 
 export default function ChangelogPage() {
   return <ChangelogContent />;

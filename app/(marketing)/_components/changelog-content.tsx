@@ -11,7 +11,7 @@ export function ChangelogContent() {
 
   return (
     <div className='mx-auto max-w-4xl px-4 py-16 sm:px-6 sm:py-24'>
-      <p className='text-xs font-semibold uppercase tracking-wider text-primary'>{t.eyebrow}</p>
+      <p className='text-xs font-semibold uppercase tracking-wider text-primary dark:text-blue-400'>{t.eyebrow}</p>
       <h1 className='font-display mt-3 text-4xl font-bold tracking-[-0.035em] sm:text-5xl'>{t.title}</h1>
       <p className='mt-4 max-w-[58ch] text-lg text-muted-foreground'>{t.subtitle}</p>
 
@@ -24,14 +24,14 @@ export function ChangelogContent() {
             />
             <div className='flex flex-wrap items-center gap-2 text-xs'>
               <time className='font-medium text-muted-foreground'>{rel.date}</time>
-              <span className='rounded-full bg-primary/10 px-2.5 py-0.5 font-medium text-primary'>{rel.tag}</span>
+              <span className='rounded-full bg-primary/10 px-2.5 py-0.5 font-medium text-primary dark:text-blue-400'>{rel.tag}</span>
             </div>
             <h2 className='font-display mt-2 text-2xl font-bold tracking-tight'>{rel.title}</h2>
             <p className='mt-2.5 leading-relaxed text-muted-foreground'>{rel.summary}</p>
             <ul className='mt-4 space-y-1.5 text-sm text-muted-foreground'>
               {rel.highlights.map((h) => (
                 <li key={h} className='flex gap-2'>
-                  <span className='text-primary' aria-hidden>
+                  <span className='text-primary dark:text-blue-400' aria-hidden>
                     •
                   </span>
                   <span>{h}</span>

@@ -1,11 +1,11 @@
-import type { Metadata } from 'next';
 import { PrivacyContent } from '../_components/privacy-content';
+import { pageMetadata } from '../_lib/page-metadata';
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: 'Privacy policy',
   description: 'What Tide collects, why, who processes it, and how to delete it.',
-  alternates: { canonical: '/privacy' },
-};
+  path: '/privacy',
+});
 
 export default function PrivacyPage() {
   return <PrivacyContent />;

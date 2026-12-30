@@ -28,7 +28,7 @@ export default async function EmailVerifiedPage({
   return (
     <AuthPageContainer>
       <div className='flex flex-col items-center space-y-4 text-center'>
-        <div className='text-4xl font-extrabold text-primary'>tide</div>
+        <div className='text-4xl font-extrabold text-primary dark:text-blue-400'>tide</div>
         {message ? (
           <div role='alert' className='space-y-3'>
             <MailWarning className='mx-auto size-8 text-muted-foreground' />

@@ -67,15 +67,13 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/register');
 
   // Invite links must open for logged-out people too: the page itself offers
-  // sign-in / sign-up and carries them back via ?callbackURL. The share image
-  // must be reachable by link-preview crawlers, which are never logged in.
+  // sign-in / sign-up and carries them back via ?callbackURL.
   // Password reset and email-verification landing pages work whether or not
   // someone is signed in (links are often opened in another browser).
   const isPublicPage =
     pathname.startsWith('/invite/') ||
     // C4: a project's read-only share link, for clients without an account.
     pathname.startsWith('/share/') ||
-    pathname.startsWith('/opengraph-image') ||
     // E5: the help centre is public, for people deciding whether to sign up too.
     pathname.startsWith('/help/') ||
     pathname === '/forgot-password' ||

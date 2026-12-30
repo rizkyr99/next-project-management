@@ -42,21 +42,29 @@ function report(findings: Finding[]) {
     .join('\n');
 }
 
-test('public pages have no WCAG 2.1 A/AA violations', async ({ page }) => {
-  const findings: Finding[] = [];
-  for (const [path, label] of [
-    ['/', 'landing'],
-    ['/pricing', 'pricing'],
-    ['/privacy', 'privacy'],
-    ['/login', 'login'],
-    ['/register', 'register'],
-    ['/forgot-password', 'forgot-password'],
-  ] as const) {
-    await page.goto(path);
-    await scan(page, label, findings);
-  }
-  expect(findings, report(findings)).toEqual([]);
-});
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`public pages have no WCAG 2.1 A/AA violations (${colorScheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    const findings: Finding[] = [];
+    for (const [path, label] of [
+      ['/', 'landing'],
+      ['/features', 'features'],
+      ['/mcp', 'mcp'],
+      ['/compare', 'compare'],
+      ['/pricing', 'pricing'],
+      ['/changelog', 'changelog'],
+      ['/help', 'help'],
+      ['/privacy', 'privacy'],
+      ['/login', 'login'],
+      ['/register', 'register'],
+      ['/forgot-password', 'forgot-password'],
+    ] as const) {
+      await page.goto(path);
+      await scan(page, label, findings);
+    }
+    expect(findings, report(findings)).toEqual([]);
+  });
+}
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`app screens have no WCAG 2.1 A/AA violations (${scheme})`, async ({ browser }) => {
