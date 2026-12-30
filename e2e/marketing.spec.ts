@@ -10,10 +10,18 @@ test('the landing page is public and prices come from the shared plans', async (
   await expect(page).toHaveTitle('Tide: project management for studios and agencies');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Client work, without the email chains.');
   await expect(page.getByRole('img', { name: /A Tide board for a spring launch/ })).toBeVisible();
-  // E4: the client moments, from the real product.
+  // How a client job runs, in four steps, with images from the real product.
+  const steps = page.getByRole('region', { name: 'How a client job runs in Tide' });
+  await expect(steps.getByRole('heading', { level: 3 })).toHaveText([
+    'Break the job into phases',
+    'Run the board, with the client in the room',
+    'Get a clear yes, not a reply-all',
+    'See every job on one timeline',
+  ]);
+  await expect(page.getByRole('img', { name: /in the Milestones view/ })).toBeAttached();
   await expect(page.getByRole('img', { name: /What a client sees/ })).toBeAttached();
   await expect(page.getByRole('img', { name: /asked for approval on the Visual design task/ })).toBeAttached();
-  await expect(page.getByRole('img', { name: /The studio overview/ })).toBeAttached();
+  await expect(page.getByRole('img', { name: /The workspace timeline/ })).toBeAttached();
 
   // Same numbers as in-app billing (lib/plans.ts).
   const pricing = page.getByRole('region', { name: 'Pricing' });
@@ -61,4 +69,22 @@ test('signed-in people skip the landing page', async ({ page }) => {
   await page.goto('/');
   // No workspace yet, so the app sends them to create one.
   await expect(page).toHaveURL(/\/create-workspace$/);
+});
+
+test('public pages fit a phone in both languages, with every page in the menu', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  for (const locale of ['en', 'id']) {
+    await page.evaluate((l) => localStorage.setItem('tide-locale', l), locale);
+    for (const path of ['/', '/features', '/mcp', '/compare', '/pricing', '/changelog', '/help']) {
+      await page.goto(path);
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${locale} ${path}`).toBeLessThanOrEqual(0);
+    }
+  }
+  await page.getByRole('banner').getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Fitur', 'MCP', 'Perbandingan', 'Harga', 'Pembaruan', 'Masuk']);
+  await page.getByRole('menuitem', { name: 'Fitur' }).click();
+  await expect(page).toHaveURL(/\/features$/);
 });
