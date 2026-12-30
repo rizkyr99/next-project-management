@@ -387,6 +387,32 @@ export const taskStatus = pgTable('task_status', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+/**
+ * A project milestone: a named phase or checkpoint with a target day
+ * ("Design sign-off", "Beta"). Tasks belong to at most one; its progress is
+ * how many of them reached the project's last column.
+ */
+export const milestone = pgTable(
+  'milestone',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 100 }).notNull(),
+    /** A calendar day, like a project deadline; optional. */
+    dueDate: date('due_date', { mode: 'string' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index('milestone_projectId_idx').on(table.projectId)],
+);
+
 export const task = pgTable(
   'task',
   {
@@ -422,11 +448,14 @@ export const task = pgTable(
     statusId: text('status_id')
       .notNull()
       .references(() => taskStatus.id, { onDelete: 'no action' }),
+    /** The milestone it counts toward, from the same project; cleared if that's deleted. */
+    milestoneId: text('milestone_id').references(() => milestone.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').$onUpdate(() => new Date()),
   },
   (table) => [
     index('task_projectId_idx').on(table.projectId),
+    index('task_milestoneId_idx').on(table.milestoneId),
     uniqueIndex('task_project_number_unique').on(table.projectId, table.number),
     index('task_statusId_idx').on(table.statusId),
     // The daily due-soon job scans by due date.
@@ -650,6 +679,12 @@ export const projectRelations = relations(project, ({ one, many }) => ({
   }),
   statuses: many(taskStatus),
   tasks: many(task),
+  milestones: many(milestone),
+}));
+
+export const milestoneRelations = relations(milestone, ({ one, many }) => ({
+  project: one(project, { fields: [milestone.projectId], references: [project.id] }),
+  tasks: many(task),
 }));
 
 export const taskStatusRelations = relations(taskStatus, ({ one, many }) => ({
@@ -666,6 +701,7 @@ export const taskRelations = relations(task, ({ one, many }) => ({
     fields: [task.statusId],
     references: [taskStatus.id],
   }),
+  milestone: one(milestone, { fields: [task.milestoneId], references: [milestone.id] }),
   assignees: many(taskAssignee),
   comments: many(comment),
   labels: many(taskLabel),

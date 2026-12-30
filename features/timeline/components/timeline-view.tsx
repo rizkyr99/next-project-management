@@ -15,6 +15,9 @@ import { usePendingDeletes } from '@/features/tasks/pending-deletes';
 import { openTask } from '@/features/tasks/task-link';
 import { setUrlParams, useTaskFilters } from '@/features/tasks/use-task-filters';
 import { cn } from '@/lib/utils';
+import { useUpgrade } from '@/features/billing/components/upgrade';
+import { useProjectMilestones } from '@/features/milestones/context';
+import { MilestoneMarkers, type MilestoneMarker } from '@/features/milestones/components/milestone-markers';
 import { ChartGantt, ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -115,9 +118,27 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
 
   const unscheduled = useMemo(() => visible.filter((t) => taskSpan(t) === null), [visible]);
 
+  // Dated milestones, with progress over all their tasks (filters don't change it).
+  // Only on plans with milestones (a downgraded workspace keeps them, unseen here).
+  const milestones = useProjectMilestones();
+  const milestonesOn = useUpgrade().canUse('milestones');
+  const markers = useMemo<MilestoneMarker[]>(
+    () =>
+      (milestonesOn ? milestones : []).flatMap((m) => {
+        if (!m.dueDate) return [];
+        const mine = allTasks.filter((t) => t.milestoneId === m.id);
+        return [{ id: m.id, name: m.name, dueDate: m.dueDate, total: mine.length, done: mine.filter((t) => t.done).length }];
+      }),
+    [milestones, milestonesOn, allTasks],
+  );
+
   const window = useMemo(
-    () => computeTimelineWindow(scheduled, { zoom, anchor, today }),
-    [scheduled, zoom, anchor, today],
+    () =>
+      computeTimelineWindow(
+        [...scheduled, ...markers.map((m) => ({ id: `milestone:${m.id}`, startDate: m.dueDate }))],
+        { zoom, anchor, today },
+      ),
+    [scheduled, markers, zoom, anchor, today],
   );
 
   const groups = useMemo(
@@ -125,7 +146,7 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
     [group, scheduled, statusOptions, currentUserId],
   );
 
-  if (allTasks.length === 0) {
+  if (allTasks.length === 0 && markers.length === 0) {
     return (
       <EmptyState icon={ChartGantt} title='No tasks yet' className='flex-1'>
         Add tasks from the Board view and give them start or due dates to map your roadmap.
@@ -133,7 +154,7 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
     );
   }
 
-  if (visible.length === 0) {
+  if (visible.length === 0 && markers.length === 0) {
     return (
       <EmptyState
         icon={ChartGantt}
@@ -194,7 +215,7 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
         </Button>
       </div>
 
-      {scheduled.length === 0 ? (
+      {scheduled.length === 0 && markers.length === 0 ? (
         <div className='rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground'>
           No tasks have start or due dates yet. Open any task below to schedule it on the timeline.
         </div>
@@ -202,6 +223,18 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
         <div className='overflow-x-auto rounded-lg border bg-card'>
           <div style={{ minWidth: `${264 + trackWidth}px` }}>
             <TimelineHeader window={window} trackWidth={trackWidth} label={`Task (${scheduled.length})`} />
+
+            {markers.length > 0 && (
+              <div className='flex border-b bg-muted/15'>
+                <div className='sticky left-0 z-10 flex w-64 shrink-0 items-center border-r bg-card px-3 py-2 text-xs font-medium text-muted-foreground'>
+                  Milestones ({markers.length})
+                </div>
+                <div className='relative h-10 flex-1' style={{ width: `${trackWidth}px` }}>
+                  <TrackBackdrop window={window} />
+                  <MilestoneMarkers window={window} markers={markers} today={today} showNames />
+                </div>
+              </div>
+            )}
 
             {/* Body rows */}
             {groups

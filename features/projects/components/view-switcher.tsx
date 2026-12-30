@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { CalendarDays, ChartGantt, Kanban, List, Table } from 'lucide-react';
+import { CalendarDays, ChartGantt, Flag, Kanban, List, Table } from 'lucide-react';
 import { ProBadge, useUpgrade } from '@/features/billing/components/upgrade';
 import { useSearchParams } from 'next/navigation';
 import { parseView, setView, type View } from '../view';
@@ -12,11 +12,12 @@ const views: { id: View; label: string; icon: typeof Kanban }[] = [
   { id: 'table', label: 'Table', icon: Table },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'timeline', label: 'Timeline', icon: ChartGantt },
+  { id: 'milestones', label: 'Milestones', icon: Flag },
 ];
 
 export function ViewSwitcher() {
   const currentView = parseView(useSearchParams().get('view'));
-  // B4: the calendar is Pro; on Free its button is marked and opens the calendar's upgrade panel.
+  // B4: the calendar and milestones are Pro; on Free their buttons are marked and open an upgrade panel.
   const { canUse } = useUpgrade();
 
   return (
@@ -37,7 +38,7 @@ export function ViewSwitcher() {
             onClick={() => setView(id)}>
             <Icon className='size-3.5' />
             <span>{label}</span>
-            {id === 'calendar' && !canUse('calendar') && <ProBadge />}
+            {(id === 'calendar' || id === 'milestones') && !canUse(id) && <ProBadge />}
           </Button>
         );
       })}
