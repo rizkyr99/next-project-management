@@ -5,13 +5,13 @@ import { milestone, task } from '@/db/schema';
 import { insertActivity } from '@/lib/activity';
 import { type ActionResult, AuthzError, projectPath, requireProjectAccess, requireTaskAccess, toActionError } from '@/lib/authz';
 import { planGateProblem } from '@/lib/subscription';
-import { and, count, eq } from 'drizzle-orm';
+import { insertMilestone, MILESTONE_LIMIT_MESSAGE } from './create';
+import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import type z from 'zod';
 import {
   createMilestoneSchema,
   deleteMilestoneSchema,
-  MAX_MILESTONES_PER_PROJECT,
   type MilestoneInfo,
   setTaskMilestoneSchema,
   updateMilestoneSchema,
@@ -42,18 +42,8 @@ export async function createMilestone(
     const gated = await planGateProblem(ctx.workspace.id, 'milestones');
     if (gated) return { error: gated };
 
-    const [{ total }] = await db
-      .select({ total: count() })
-      .from(milestone)
-      .where(eq(milestone.projectId, ctx.project.id));
-    if (total >= MAX_MILESTONES_PER_PROJECT) {
-      return { error: `A project can have up to ${MAX_MILESTONES_PER_PROJECT} milestones.` };
-    }
-
-    const [created] = await db
-      .insert(milestone)
-      .values({ projectId: ctx.project.id, name, dueDate })
-      .returning({ id: milestone.id, name: milestone.name, dueDate: milestone.dueDate });
+    const created = await insertMilestone(ctx.project.id, name, dueDate);
+    if (!created) return { error: MILESTONE_LIMIT_MESSAGE };
     revalidatePath(projectPath(ctx.workspace.slug, ctx.project.id));
     return { milestone: created };
   } catch (error) {

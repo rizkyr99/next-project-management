@@ -329,7 +329,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Built-in OAuth 2.1 MCP server',
       mcpTitle: 'Manage projects directly from Claude, Gemini, Cursor or Antigravity',
       mcpBody:
-        'Connect your AI agents to Tide with standard OAuth login and 23 scoped tools to find your tasks, create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
+        'Connect your AI agents to Tide with standard OAuth login and 24 scoped tools to find your tasks, create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
       mcpCta: 'Explore Tide MCP',
       pricingHeading: 'Pricing',
       pricingSubtitle: `Start with ${TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a flat monthly plan from $${PRO.priceMonthly}/month with no per-seat fees.`,
@@ -523,7 +523,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           outcome: 'Updates the board and audit trail without ever leaving your editor.',
         },
       ],
-      toolsEyebrow: '23 built-in tools',
+      toolsEyebrow: '24 built-in tools',
       toolsTitle: 'Full project lifecycle over Streamable HTTP',
       tools: [
         { name: 'list_workspaces', desc: 'Discover workspaces the signed-in user belongs to.' },
@@ -541,6 +541,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         { name: 'complete_task', desc: 'Mark a task done, or reopen it, by identifier like NP-12.' },
         { name: 'delete_task', desc: 'Remove a task that is no longer needed.' },
         { name: 'manage_labels', desc: 'List, create, rename or delete workspace labels.' },
+        { name: 'manage_milestones', desc: 'List milestones with progress, or add, re-date and delete them.' },
         { name: 'list_activity', desc: 'Read what changed recently in a task, project or workspace.' },
         { name: 'create_project', desc: 'Start a new project, empty or from a template.' },
         { name: 'list_templates', desc: 'See the built-in and saved project templates.' },
@@ -858,7 +859,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Server MCP OAuth 2.1 bawaan',
       mcpTitle: 'Kelola proyek langsung dari Claude, Gemini, Cursor, atau Antigravity',
       mcpBody:
-        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 23 tool terproteksi untuk mencari tugas Anda, membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
+        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 24 tool terproteksi untuk mencari tugas Anda, membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
       mcpCta: 'Pelajari Tide MCP',
       pricingHeading: 'Harga',
       pricingSubtitle: `Mulai dengan ${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu tetap di Free untuk tim hingga 3 orang, atau pilih paket flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan tanpa biaya per orang.`,
@@ -1052,7 +1053,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           outcome: 'Memperbarui board dan catatan tim tanpa pernah keluar dari editor kode Anda.',
         },
       ],
-      toolsEyebrow: '23 tool bawaan',
+      toolsEyebrow: '24 tool bawaan',
       toolsTitle: 'Siklus proyek lengkap lewat Streamable HTTP',
       tools: [
         { name: 'list_workspaces', desc: 'Melihat daftar workspace yang diikuti pengguna.' },
@@ -1070,6 +1071,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         { name: 'complete_task', desc: 'Menandai tugas selesai atau membukanya lagi, lewat kode seperti NP-12.' },
         { name: 'delete_task', desc: 'Menghapus tugas yang sudah tidak diperlukan.' },
         { name: 'manage_labels', desc: 'Melihat, membuat, mengganti nama, atau menghapus label workspace.' },
+        { name: 'manage_milestones', desc: 'Melihat milestone beserta progresnya, atau menambah, mengubah tanggal, dan menghapusnya.' },
         { name: 'list_activity', desc: 'Membaca perubahan terbaru di tugas, proyek, atau workspace.' },
         { name: 'create_project', desc: 'Membuat proyek baru, kosong atau dari template.' },
         { name: 'list_templates', desc: 'Melihat template proyek bawaan dan yang tersimpan.' },

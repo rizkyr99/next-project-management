@@ -39,7 +39,14 @@ vi.mock('@/lib/rate-limit', async (importOriginal) => {
   };
 });
 
+const { mockPlanGate } = vi.hoisted(() => ({ mockPlanGate: vi.fn() }));
+vi.mock('@/lib/subscription', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/subscription')>()),
+  planGateProblem: mockPlanGate,
+}));
+
 import { DELETE, GET, OPTIONS, POST } from '@/app/api/mcp/route';
+import { PLAN_GATE_MESSAGES } from '@/lib/plans';
 import { requireTaskAccessForUser } from '@/features/mcp/authz';
 import { isValidStartDate, parseDueDateInput } from '@/features/mcp/server';
 import { AuthzError } from '@/lib/authz';
@@ -78,6 +85,7 @@ beforeEach(() => {
   process.env.BETTER_AUTH_URL = 'https://tide.example.com';
   mockRateLimit.mockResolvedValue({ success: true, remaining: 119, resetAt: Date.now() + 60_000 });
   mockGetMcpSession.mockResolvedValue(validOAuthSession);
+  mockPlanGate.mockResolvedValue(null);
 });
 
 describe('MCP route authentication & HTTP semantics', () => {
@@ -169,7 +177,7 @@ describe('MCP route authentication & HTTP semantics', () => {
 });
 
 describe('MCP protocol tool discovery & execution', () => {
-  it('handles initialize and lists all 23 Tide tools', async () => {
+  it('handles initialize and lists all 24 Tide tools', async () => {
     mockSelect.mockReturnValueOnce(chain([validUser]));
     const initRes = await POST(
       mcpPostRequest(
@@ -219,6 +227,7 @@ describe('MCP protocol tool discovery & execution', () => {
       'manage_checklist',
       'manage_columns',
       'manage_labels',
+      'manage_milestones',
       'move_task',
       'my_tasks',
       'search',
@@ -876,5 +885,208 @@ describe('project setup and bulk tools', () => {
     const result = await callTool('bulk_update_tasks', { projectId: P, taskIds: ['44444444-4444-4444-8444-444444444444'], priority: 'low' });
     expect(result.isError).toBe(true);
     expect(result.text).toContain('Nothing was changed');
+  });
+});
+
+describe('milestones', () => {
+  const P = '11111111-1111-4111-8111-111111111111';
+  const M = '44444444-4444-4444-8444-444444444444';
+  const T = '11111111-1111-4111-8111-111111111111';
+  const projectRow = (overrides: Record<string, unknown> = {}) => ({
+    projectId: P,
+    projectKey: 'NP',
+    projectName: 'Website',
+    projectDescription: null,
+    projectStatus: null,
+    projectClientName: null,
+    projectDeadline: null,
+    projectArchivedAt: null,
+    workspaceId: 'ws-1',
+    workspaceSlug: 'acme',
+    role: 'member',
+    shared: null,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    mockInsert.mockReturnValue(chain([]));
+    mockUpdate.mockReturnValue(chain([]));
+    mockDelete.mockReturnValue(chain([]));
+  });
+
+  it('manage_milestones create adds one to the project', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ total: 2 }]))
+      .mockReturnValue(chain([])); // the lock and the in-batch check
+    const values = vi.fn(() => chain([]));
+    mockInsert.mockReturnValue({ values });
+    mockBatch.mockResolvedValueOnce([[], [], [{ id: M, name: 'Beta', dueDate: '2027-02-11' }]]);
+    const result = await callTool('manage_milestones', { action: 'create', projectId: P, name: 'Beta', dueDate: '2027-02-11' });
+    expect(result.isError).toBe(false);
+    expect(result.json()).toEqual({ milestone: { id: M, name: 'Beta', dueDate: '2027-02-11' } });
+    expect(values).toHaveBeenCalledWith({ projectId: P, name: 'Beta', dueDate: '2027-02-11' });
+    expect(mockPlanGate).toHaveBeenCalledWith('ws-1', 'milestones');
+    // Lock the project, check the cap, insert: one transaction.
+    expect(mockBatch.mock.calls[0][0]).toHaveLength(3);
+  });
+
+  it('manage_milestones create keeps the cap when another create wins the race', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ total: 49 }]))
+      .mockReturnValue(chain([]));
+    mockInsert.mockReturnValue({ values: () => chain([]) });
+    mockBatch.mockRejectedValueOnce(Object.assign(new Error('division by zero'), { code: '22012' }));
+    const result = await callTool('manage_milestones', { action: 'create', projectId: P, name: 'Beta' });
+    expect(result.text).toBe('A project can have up to 50 milestones.');
+  });
+
+  it('manage_milestones create stops at the cap before writing', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ total: 50 }]));
+    const result = await callTool('manage_milestones', { action: 'create', projectId: P, name: 'Beta' });
+    expect(result.text).toBe('A project can have up to 50 milestones.');
+    expect(mockBatch).not.toHaveBeenCalled();
+  });
+
+  it('bulk_update_tasks logs each task whose milestone changed', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(
+        chain([
+          { id: 't-1', number: 1, title: 'A', statusId: 's', startDate: null, milestoneId: null },
+          { id: 't-2', number: 2, title: 'B', statusId: 's', startDate: null, milestoneId: M },
+        ]),
+      )
+      .mockReturnValueOnce(chain([{ id: M }])) // the milestone belongs to the project
+      .mockReturnValueOnce(chain([])) // lock
+      .mockReturnValueOnce(chain([])) // in-batch check
+      .mockReturnValueOnce(chain([{ name: 'Beta' }]));
+    mockBatch.mockResolvedValueOnce([]);
+    const values = vi.fn(() => chain([]));
+    mockInsert.mockReturnValue({ values });
+    const result = await callTool('bulk_update_tasks', { projectId: P, identifiers: ['NP-1', 'NP-2'], milestoneId: M });
+    expect(result.isError).toBe(false);
+    expect(values).toHaveBeenCalledWith([
+      expect.objectContaining({ taskId: 't-1', action: 'task.milestone_changed', metadata: { taskTitle: 'A', milestoneName: 'Beta' } }),
+    ]);
+  });
+
+  it('manage_milestones create is part of Pro', async () => {
+    mockPlanGate.mockResolvedValue(PLAN_GATE_MESSAGES.milestones);
+    mockSelect.mockReturnValueOnce(chain([validUser])).mockReturnValueOnce(chain([projectRow()]));
+    const result = await callTool('manage_milestones', { action: 'create', projectId: P, name: 'Beta' });
+    expect(result.text).toBe(PLAN_GATE_MESSAGES.milestones);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it('manage_milestones refuses a client guest', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow({ role: 'guest', shared: P })]));
+    const result = await callTool('manage_milestones', { action: 'create', projectId: P, name: 'Beta' });
+    expect(result.isError).toBe(true);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it('manage_milestones delete works without Pro, scoped to its project', async () => {
+    mockPlanGate.mockResolvedValue(PLAN_GATE_MESSAGES.milestones);
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([{ projectId: P }]))
+      .mockReturnValueOnce(chain([projectRow()]));
+    const result = await callTool('manage_milestones', { action: 'delete', milestoneId: M });
+    expect(result.json()).toEqual({ deleted: true, milestoneId: M });
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('manage_milestones update reports one deleted meanwhile', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([{ projectId: P }]))
+      .mockReturnValueOnce(chain([projectRow()]));
+    const result = await callTool('manage_milestones', { action: 'update', milestoneId: M, name: 'Public beta' });
+    expect(result.text).toBe('That milestone no longer exists.');
+  });
+
+  it('manage_milestones rejects a bad date before anything else', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser]));
+    const result = await callTool('manage_milestones', { action: 'create', projectId: P, name: 'Beta', dueDate: '2027-02-30' });
+    expect(result.text).toBe('dueDate must be a valid YYYY-MM-DD calendar date or null.');
+  });
+
+  it('update_task refuses a milestone from another project', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([taskAccessRow()]))
+      .mockReturnValueOnce(chain([])); // not among this project's milestones
+    const result = await callTool('update_task', { taskId: T, milestoneId: M });
+    expect(result.text).toBe('Unknown milestone for this project. See manage_milestones action="list".');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('update_task puts a task in a milestone and logs it', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([taskAccessRow()]))
+      .mockReturnValueOnce(chain([{ id: M }]))
+      .mockReturnValueOnce(chain([{ name: 'Beta' }]));
+    const set = vi.fn(() => chain([{ id: T, number: 12, title: 'Fix footer', milestoneId: M }]));
+    mockUpdate.mockReturnValue({ set });
+    const values = vi.fn(() => chain([]));
+    mockInsert.mockReturnValue({ values });
+    const result = await callTool('update_task', { taskId: T, milestoneId: M });
+    expect(result.isError).toBe(false);
+    expect(set).toHaveBeenCalledWith({ milestoneId: M });
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'task.milestone_changed', metadata: { taskTitle: 'Fix footer', milestoneName: 'Beta' } }),
+    );
+  });
+
+  it('update_task can take a task out of its milestone without Pro', async () => {
+    mockPlanGate.mockResolvedValue(PLAN_GATE_MESSAGES.milestones);
+    mockSelect.mockReturnValueOnce(chain([validUser])).mockReturnValueOnce(chain([taskAccessRow({ milestoneId: M })]));
+    const set = vi.fn(() => chain([{ id: T, number: 12, title: 'Fix footer', milestoneId: null }]));
+    mockUpdate.mockReturnValue({ set });
+    const result = await callTool('update_task', { taskId: T, milestoneId: null });
+    expect(result.isError).toBe(false);
+    expect(set).toHaveBeenCalledWith({ milestoneId: null });
+    expect(mockPlanGate).not.toHaveBeenCalled();
+  });
+
+  it('update_task says so when the task moved away meanwhile', async () => {
+    mockSelect.mockReturnValueOnce(chain([validUser])).mockReturnValueOnce(chain([taskAccessRow()]));
+    mockUpdate.mockReturnValue({ set: () => chain([]) });
+    const result = await callTool('update_task', { taskId: T, priority: 'low' });
+    expect(result.text).toBe('That task was just moved to another project. Look it up again and retry.');
+  });
+
+  it('create_task with a milestone is part of Pro', async () => {
+    mockPlanGate.mockResolvedValue(PLAN_GATE_MESSAGES.milestones);
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ id: 'st-1', isDefault: true }]));
+    const result = await callTool('create_task', { projectId: P, title: 'Wireframes', milestoneId: M });
+    expect(result.text).toBe(PLAN_GATE_MESSAGES.milestones);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it('a row deleted meanwhile comes back as a clear message', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([taskAccessRow()]))
+      .mockReturnValueOnce(chain([{ id: M }]));
+    const fk = Object.assign(new Error('violates foreign key'), { code: '23503' });
+    mockUpdate.mockReturnValue({ set: () => ({ where: () => ({ returning: () => Promise.reject(fk) }) }) });
+    const result = await callTool('update_task', { taskId: T, milestoneId: M });
+    expect(result.text).toContain('Something this refers to (a milestone, label or column) was just deleted.');
+    expect(result.text).toContain('check the current state');
   });
 });
