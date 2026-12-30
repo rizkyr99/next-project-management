@@ -39,8 +39,16 @@ import { TaskFiles } from '@/features/attachments/components/task-files';
 import { useReadOnly } from '@/features/projects/read-only';
 import { LabelChips } from '@/features/labels/components/label-chip';
 import { TaskProperties } from './task-properties';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { setTaskMilestone } from '@/features/milestones/actions';
+import { useProjectMilestones } from '@/features/milestones/context';
+import { compareMilestones } from '@/features/milestones/progress';
+import { formatDay } from '../../due';
 
 type SheetTask = TaskData & { statusId: string };
+
+/** The milestone picker's value for "none" (Select items can't have an empty value). */
+const NO_MILESTONE = 'none';
 
 interface TaskDetailSheetProps {
   projectId: string;
@@ -175,6 +183,7 @@ type Overrides = Partial<{
   labelIds: string[];
   assigneeIds: string[];
   description: string | null;
+  milestoneId: string | null;
 }>;
 
 function TaskDetailBody({
@@ -224,6 +233,10 @@ function TaskDetailBody({
   const labelIds = overrides.labelIds ?? (task.labels ?? []).map((l) => l.label.id);
   const description = overrides.description !== undefined ? overrides.description : (task.description ?? null);
   const assigneeIds = overrides.assigneeIds ?? task.assignees.map((a) => a.user.id);
+  const milestoneId = overrides.milestoneId !== undefined ? overrides.milestoneId : (task.milestoneId ?? null);
+  const milestones = useProjectMilestones();
+  const milestoneOptions = useMemo(() => [...milestones].sort(compareMilestones), [milestones]);
+  const currentMilestone = milestones.find((m) => m.id === milestoneId) ?? null;
 
   const assigneeOptions = useMemo(() => {
     const map = new Map<string, Person>();
@@ -346,6 +359,33 @@ function TaskDetailBody({
           startDate={startDate}
           onStartDateChange={(next) => save('startDate', next, () => updateTaskStartDate(task.id, next))}
           onToggleAssignee={toggleAssignee}
+          milestoneField={
+            milestones.length === 0 ? undefined : readOnly ? (
+              <span className={currentMilestone ? 'text-sm' : 'text-sm text-muted-foreground'}>
+                {currentMilestone?.name ?? 'None'}
+              </span>
+            ) : (
+              <Select
+                value={currentMilestone?.id ?? NO_MILESTONE}
+                onValueChange={(v) => {
+                  const next = v === NO_MILESTONE ? null : v;
+                  void save('milestoneId', next, () => setTaskMilestone({ taskId: task.id, milestoneId: next }));
+                }}>
+                <SelectTrigger className='h-8 text-sm' aria-label='Milestone'>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_MILESTONE}>No milestone</SelectItem>
+                  {milestoneOptions.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                      {m.dueDate && <span className='text-muted-foreground'> · {formatDay(m.dueDate)}</span>}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
+          }
           labelsField={
             readOnly ? (
               labelIds.length > 0 ? (

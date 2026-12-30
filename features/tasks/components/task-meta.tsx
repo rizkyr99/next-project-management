@@ -32,6 +32,8 @@ export interface TaskData {
   dueHasTime?: boolean;
   /** B4: when work starts, as a calendar day ("YYYY-MM-DD"). */
   startDate?: string | null;
+  /** The project milestone it counts toward, if any. */
+  milestoneId?: string | null;
   labels?: { label: LabelInfo }[];
   checklist?: ChecklistItemInfo[];
   assignees: { user: Person }[];

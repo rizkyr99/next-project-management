@@ -10,6 +10,7 @@ type ActivityAction =
   | 'task.priority_changed'
   | 'task.due_date_changed'
   | 'task.start_date_changed'
+  | 'task.milestone_changed'
   | 'task.assigned'
   | 'task.unassigned'
   | 'task.comment_added'
@@ -83,6 +84,8 @@ function describeAction(action: string, metadata: Record<string, string> | null)
       const [y, mo, d] = m.startDate.split('-').map(Number);
       return `set the start date of ${task} to ${new Date(y, mo - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
     }
+    case 'task.milestone_changed':
+      return m.milestoneName ? `added ${task} to the milestone "${m.milestoneName}"` : `removed ${task} from its milestone`;
     case 'task.assigned':
       return `assigned ${m.assigneeName ?? 'someone'} to ${task}`;
     case 'task.unassigned':

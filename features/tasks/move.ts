@@ -70,7 +70,8 @@ export async function moveTaskToProject(
   const [updated] = await db.batch([
     db
       .update(task)
-      .set({ projectId: target.id, statusId: column.id, order: await nextOrderInStatus(column.id), number: movedNumber })
+      // Milestones belong to a project, so the task leaves its old one behind.
+      .set({ projectId: target.id, statusId: column.id, milestoneId: null, order: await nextOrderInStatus(column.id), number: movedNumber })
       .where(and(eq(task.id, ctx.task.id), eq(task.projectId, ctx.project.id)))
       .returning({ id: task.id }),
     db.update(attachment).set({ projectId: target.id }).where(and(eq(attachment.taskId, ctx.task.id), isMoved)),

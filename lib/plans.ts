@@ -81,6 +81,7 @@ export function trialDaysLeftLabel(trialEndsAt: Date | string, now = new Date())
 export const PLAN_FEATURES = {
   calendar: { label: 'Calendar view, with drag to reschedule', plans: ['pro', 'studio'] },
   workspaceTimeline: { label: 'Workspace timeline: every project on one roadmap', plans: ['pro', 'studio'] },
+  milestones: { label: 'Milestones: phases with dates and progress', plans: ['pro', 'studio'] },
   savedTemplates: { label: 'Your own project templates', plans: ['pro', 'studio'] },
   shareLinks: { label: 'Read-only share links', plans: ['pro', 'studio'] },
   clientGuests: { label: 'Client guests on chosen projects, free of charge', plans: ['studio'] },
@@ -109,6 +110,7 @@ const UPGRADE_HINT = 'The workspace owner can upgrade in Settings, under Billing
 export const PLAN_GATE_MESSAGES: Record<PlanFeature, string> = {
   calendar: `The calendar view is part of Pro. ${UPGRADE_HINT}`,
   workspaceTimeline: `The workspace timeline is part of Pro. ${UPGRADE_HINT}`,
+  milestones: `Milestones are part of Pro. ${UPGRADE_HINT}`,
   savedTemplates: `Saving your own templates is part of Pro; the built-in ones are free. ${UPGRADE_HINT}`,
   shareLinks: `Share links are part of Pro. ${UPGRADE_HINT}`,
   clientGuests: `Inviting clients is part of Studio. ${UPGRADE_HINT}`,
@@ -138,6 +140,7 @@ export function upgradeReasonFor(message: string | undefined | null): UpgradeRea
 export const UPGRADE_TITLES: Record<UpgradeReason, string> = {
   calendar: 'Plan by date with the calendar in Pro',
   workspaceTimeline: 'See every project on one timeline with Pro',
+  milestones: 'Plan in phases with milestones in Pro',
   savedTemplates: 'Save your own templates with Pro',
   shareLinks: 'Share read-only links with Pro',
   clientGuests: 'Invite clients with Studio',

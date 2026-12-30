@@ -72,6 +72,7 @@ export async function duplicateTask(input: { taskId: string }): Promise<ActionRe
         order: await nextOrder(source.statusId),
         projectId: ctx.project.id,
         statusId: source.statusId,
+        milestoneId: source.milestoneId,
       }),
       ...(assignees.length ? [db.insert(taskAssignee).values(assignees.map((a) => ({ taskId: id, userId: a.userId })))] : []),
       ...(labels.length ? [db.insert(taskLabel).values(labels.map((l) => ({ taskId: id, labelId: l.labelId })))] : []),

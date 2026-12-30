@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CalendarIcon, Tag, Target, Users, X } from 'lucide-react';
+import { CalendarIcon, Flag, Tag, Target, Users, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { PersonAvatar, type Person } from '../task-meta';
 import { PRIORITIES, priorityConfig, type Priority } from '../../priority';
@@ -37,6 +37,7 @@ export function TaskProperties({
   onStartDateChange,
   onToggleAssignee,
   labelsField,
+  milestoneField,
 }: {
   statusId: string;
   statuses: { id: string; name: string }[];
@@ -53,6 +54,8 @@ export function TaskProperties({
   onToggleAssignee: (userId: string) => void;
   /** The label picker, built by the sheet. */
   labelsField?: ReactNode;
+  /** The milestone picker (or its name, read-only), when the project has milestones. */
+  milestoneField?: ReactNode;
 }) {
   const readOnly = useReadOnly();
   if (readOnly) {
@@ -68,6 +71,11 @@ export function TaskProperties({
         {labelsField && (
           <Row icon={<Tag className='size-4' />} label='Labels' top>
             {labelsField}
+          </Row>
+        )}
+        {milestoneField && (
+          <Row icon={<Flag className='size-4' />} label='Milestone'>
+            {milestoneField}
           </Row>
         )}
         <Row icon={<CalendarIcon className='size-4' />} label='Due date'>
@@ -130,6 +138,12 @@ export function TaskProperties({
       {labelsField && (
         <Row icon={<Tag className='size-4' />} label='Labels' top>
           {labelsField}
+        </Row>
+      )}
+
+      {milestoneField && (
+        <Row icon={<Flag className='size-4' />} label='Milestone'>
+          {milestoneField}
         </Row>
       )}
 
