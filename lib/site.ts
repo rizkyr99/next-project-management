@@ -19,6 +19,5 @@ export const STUDIO_NAME = 'Rakit Works';
 export const STUDIO_URL = 'https://rakit.works';
 
 /** The one-line positioning (E4): who it's for and what makes it different. */
-export const SITE_TAGLINE = 'Project management for studios and agencies';
 export const SITE_DESCRIPTION =
   'Project management for small studios and agencies, built by Rakit Works: one board for your team, and a place for each client to follow progress, comment and approve work.';

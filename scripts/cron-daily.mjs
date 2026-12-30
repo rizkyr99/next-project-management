@@ -1,5 +1,5 @@
 // Replaces Vercel Cron on a VPS: calls /api/cron/daily every day at 08:00 UTC
-// (the schedule in vercel.json), with the same Bearer CRON_SECRET Vercel sends.
+// with the Bearer CRON_SECRET the route expects.
 // Runs as the `cron` service in compose.yaml.
 
 const target = process.env.CRON_TARGET ?? 'http://app:3000/api/cron/daily';

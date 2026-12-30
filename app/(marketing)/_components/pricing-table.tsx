@@ -58,7 +58,7 @@ export function PricingTable({ headingLevel = 'h3' }: Readonly<{ headingLevel?: 
             <ul className='space-y-2.5 text-sm text-muted-foreground'>
               {includes(key).map((item) => (
                 <li key={item} className='flex gap-2'>
-                  <Check className='mt-0.5 size-4 shrink-0 text-primary' aria-hidden />
+                  <Check className='mt-0.5 size-4 shrink-0 text-primary dark:text-blue-400' aria-hidden />
                   {item}
                 </li>
               ))}

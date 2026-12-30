@@ -8,7 +8,6 @@ import { Toaster } from '@/components/ui/sonner';
 import { ThemeProvider } from '@/components/theme-provider';
 import { LocaleProvider } from '@/components/locale-provider';
 import { QueryProvider } from '@/components/query-provider';
-import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Suspense } from 'react';
 import { NavigationProgress } from '@/components/navigation-progress';
 import { SITE_DESCRIPTION, SITE_NAME, STUDIO_NAME, STUDIO_URL, siteUrl } from '@/lib/site';
@@ -44,11 +43,13 @@ export const metadata: Metadata = {
     title: SITE_NAME,
     description: SITE_DESCRIPTION,
     url: '/',
+    images: [{ url: '/og/home.jpg', width: 1200, height: 630, alt: 'Tide: client work, without the email chains.' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: SITE_NAME,
     description: SITE_DESCRIPTION,
+    images: ['/og/home.jpg'],
   },
 };
 
@@ -77,7 +78,6 @@ export default function RootLayout({
             </LocaleProvider>
           </ThemeProvider>
         </QueryProvider>
-        <SpeedInsights />
       </body>
     </html>
   );

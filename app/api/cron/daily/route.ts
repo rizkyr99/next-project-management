@@ -16,8 +16,8 @@ function authorized(request: Request) {
 }
 
 /**
- * Daily job (vercel.json, 08:00 UTC): due-soon reminders, the opt-in email
- * digest, trial notices (E2) and cleanup. Vercel Cron calls it with
+ * Daily job (scripts/cron-daily.mjs, 08:00 UTC): due-soon reminders, the opt-in email
+ * digest, trial notices (E2) and cleanup. The cron service calls it with
  * `Authorization: Bearer $CRON_SECRET`. Each part runs independently, so one
  * failing doesn't skip the others.
  */

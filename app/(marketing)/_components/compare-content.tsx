@@ -16,7 +16,7 @@ function RenderCell({
   if (value === true) {
     return (
       <span className='inline-flex items-center justify-center'>
-        <Check className={`size-4 ${highlight ? 'text-primary' : 'text-foreground'}`} aria-label={yesLabel} />
+        <Check className={`size-4 ${highlight ? 'text-primary dark:text-blue-400' : 'text-foreground'}`} aria-label={yesLabel} />
       </span>
     );
   }
@@ -37,7 +37,7 @@ export function CompareContent() {
   return (
     <>
       <section className='mx-auto max-w-6xl px-4 pb-12 pt-14 sm:px-6 sm:pt-20'>
-        <p className='text-xs font-semibold uppercase tracking-wider text-primary'>{t.eyebrow}</p>
+        <p className='text-xs font-semibold uppercase tracking-wider text-primary dark:text-blue-400'>{t.eyebrow}</p>
         <h1 className='font-display mt-3 max-w-[18ch] text-4xl font-bold tracking-[-0.035em] sm:text-6xl'>
           {t.title}
         </h1>
@@ -60,7 +60,7 @@ export function CompareContent() {
               <thead>
                 <tr className='border-b bg-muted/40'>
                   <th className='px-4 py-3.5 font-semibold'>{t.capabilityHeader}</th>
-                  <th className='bg-primary/5 px-4 py-3.5 font-semibold text-primary'>Tide</th>
+                  <th className='bg-primary/5 px-4 py-3.5 font-semibold text-primary dark:text-blue-400'>Tide</th>
                   <th className='px-4 py-3.5 font-medium text-muted-foreground'>Linear</th>
                   <th className='px-4 py-3.5 font-medium text-muted-foreground'>Asana</th>
                   <th className='px-4 py-3.5 font-medium text-muted-foreground'>ClickUp</th>
