@@ -21,6 +21,8 @@ export interface TaskFilters {
   /** A label id. */
   label: string | null;
   approval: ApprovalFilter | null;
+  /** A milestone id, or 'none' for tasks in no milestone. */
+  milestone: string | null;
   q: string;
 }
 
@@ -33,12 +35,13 @@ export interface FilterableTask {
   assignees: { user: { id: string } }[];
   labels?: { label: { id: string } }[];
   approval?: ApprovalState | null;
+  milestoneId?: string | null;
 }
 
 const DUES: DueFilter[] = ['overdue', 'week', 'none'];
 const APPROVALS: ApprovalFilter[] = ['pending', 'changes_requested', 'approved'];
 
-export const FILTER_PARAMS = ['assignee', 'priority', 'due', 'label', 'approval', 'q'] as const;
+export const FILTER_PARAMS = ['assignee', 'priority', 'due', 'label', 'approval', 'milestone', 'q'] as const;
 
 export function parseFilters(params: Pick<URLSearchParams, 'get'>): TaskFilters {
   const priority = params.get('priority');
@@ -50,12 +53,13 @@ export function parseFilters(params: Pick<URLSearchParams, 'get'>): TaskFilters 
     due: DUES.includes(due as DueFilter) ? (due as DueFilter) : null,
     label: params.get('label')?.trim() || null,
     approval: APPROVALS.includes(approval as ApprovalFilter) ? (approval as ApprovalFilter) : null,
+    milestone: params.get('milestone')?.trim() || null,
     q: (params.get('q') ?? '').trim().slice(0, 200),
   };
 }
 
 export function filtersActive(f: TaskFilters) {
-  return Boolean(f.assignee || f.priority || f.due || f.label || f.approval || f.q);
+  return Boolean(f.assignee || f.priority || f.due || f.label || f.approval || f.milestone || f.q);
 }
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -68,6 +72,7 @@ export function matchesFilters(
   if (f.priority && task.priority !== f.priority) return false;
   if (f.label && !(task.labels ?? []).some((l) => l.label.id === f.label)) return false;
   if (f.approval && task.approval !== f.approval) return false;
+  if (f.milestone && (task.milestoneId ?? 'none') !== f.milestone) return false;
 
   if (f.assignee) {
     const ids = task.assignees.map((a) => a.user.id);

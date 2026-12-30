@@ -22,6 +22,8 @@ import {
 import { ListFilter, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTaskFilters } from "../use-task-filters";
+import { useProjectMilestones } from "@/features/milestones/context";
+import { compareMilestones } from "@/features/milestones/progress";
 
 const ANY = "any";
 
@@ -58,6 +60,8 @@ export function TaskFilterBar({
   showApproval = false,
 }: FilterBarProps) {
   const { filters, active, setFilter, clear } = useTaskFilters();
+  // The project's milestones (none outside a project page, or on Free).
+  const milestones = [...useProjectMilestones()].sort(compareMilestones);
   // Local text so typing stays smooth; the URL follows shortly after. The
   // URL only overrides the box when it changed from elsewhere (a shared
   // link, Back, "Clear filters"), never with an older value we wrote
@@ -89,6 +93,7 @@ export function TaskFilterBar({
     filters.due,
     filters.label,
     filters.approval,
+    filters.milestone,
   ].filter(Boolean).length;
 
   const others = members
@@ -265,6 +270,35 @@ export function TaskFilterBar({
               </div>
             )}
 
+            {(milestones.length > 0 || filters.milestone) && (
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  Milestone
+                </span>
+                <Select
+                  value={filters.milestone ?? ANY}
+                  onValueChange={(v) => setFilter("milestone", v === ANY ? null : v)}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    aria-label="Milestone"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ANY}>Any milestone</SelectItem>
+                    <SelectItem value="none">No milestone</SelectItem>
+                    {milestones.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             {(showApproval || filters.approval) && (
               <div className="space-y-1">
                 <span className="text-[11px] font-medium text-muted-foreground">
@@ -318,6 +352,7 @@ export function ActiveFilterChips({
   labels = [],
 }: Pick<FilterBarProps, "members" | "labels">) {
   const { filters, setFilter, clear } = useTaskFilters();
+  const milestones = useProjectMilestones();
 
   const chips: {
     key: string;
@@ -377,6 +412,18 @@ export function ActiveFilterChips({
       label: "Approval",
       value: APPROVAL_LABELS[filters.approval] ?? filters.approval,
       onRemove: () => setFilter("approval", null),
+    });
+  }
+
+  if (filters.milestone) {
+    chips.push({
+      key: "milestone",
+      label: "Milestone",
+      value:
+        filters.milestone === "none"
+          ? "No milestone"
+          : (milestones.find((m) => m.id === filters.milestone)?.name ?? "Deleted milestone"),
+      onRemove: () => setFilter("milestone", null),
     });
   }
 

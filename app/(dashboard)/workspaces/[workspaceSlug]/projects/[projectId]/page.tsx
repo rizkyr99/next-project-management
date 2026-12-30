@@ -1,5 +1,5 @@
 import { db } from '@/db/drizzle';
-import { attachment, comment, label, member, project, projectGuest, savedView, taskApproval, user } from '@/db/schema';
+import { attachment, comment, label, member, milestone, project, projectGuest, savedView, taskApproval, user } from '@/db/schema';
 import { and, asc, count, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { ApprovalState } from '@/features/approvals/states';
 import type { TaskFile } from '@/features/attachments/types';
@@ -25,6 +25,9 @@ import { Archive } from 'lucide-react';
 import { ProjectClientAudience, ProjectReadOnly } from '@/features/projects/read-only';
 import { formatTaskId } from '@/features/tasks/identifier';
 import { projectAudience } from '@/lib/project-audience';
+import { ProjectMilestones } from '@/features/milestones/context';
+import { getWorkspacePlan } from '@/lib/subscription';
+import { planAllows } from '@/lib/plans';
 
 
 export async function generateMetadata({
@@ -81,7 +84,7 @@ export default async function ProjectIdPage({
   // newer than the data, and the page would then stay stale (the next poll
   // matches it). Taken first, the worst case is one extra refresh.
   const snapshot = await projectSnapshot(projectId);
-  const [workspaceMembers, workspaceLabels, data, savedViews] = await Promise.all([
+  const [workspaceMembers, workspaceLabels, data, savedViews, milestones] = await Promise.all([
     // The team plus this project's guests; never other clients.
     projectAudience(currentWorkspace.id, projectId),
 
@@ -128,6 +131,18 @@ export default async function ProjectIdPage({
           .from(savedView)
           .where(and(eq(savedView.projectId, projectId), eq(savedView.userId, session.user.id)))
           .orderBy(asc(savedView.name)),
+
+    // Milestones are Pro: on Free none are sent, so their controls don't show.
+    getWorkspacePlan(currentWorkspace.id).then((plan) =>
+      planAllows(plan, 'milestones')
+        ? db
+            .select({ id: milestone.id, name: milestone.name, dueDate: milestone.dueDate })
+            .from(milestone)
+            .innerJoin(project, eq(project.id, milestone.projectId))
+            // Joined to the project so another workspace's ID returns nothing.
+            .where(and(eq(milestone.projectId, projectId), eq(project.workspaceId, currentWorkspace.id)))
+        : [],
+    ),
   ]);
 
   if (!data) notFound();
@@ -226,6 +241,7 @@ export default async function ProjectIdPage({
             t.dueHasTime,
             t.internal,
             t.startDate,
+            t.milestoneId,
             t.checklist.map((c) => [c.id, c.done]),
             approvalMap.get(t.id) ?? null,
             (filesByTask.get(t.id) ?? []).map((f) => [f.id, f.clientVisible]),
@@ -244,6 +260,7 @@ export default async function ProjectIdPage({
   return (
     <ProjectReadOnly readOnly={isGuest}>
     <ProjectClientAudience value={clientAudience}>
+    <ProjectMilestones milestones={milestones}>
     <div className='h-full flex flex-col'>
       <ProjectLiveUpdates projectId={data.id} snapshot={snapshot} />
       <RememberProject workspaceSlug={workspaceSlug} projectId={data.id} name={data.name} />
@@ -356,6 +373,7 @@ export default async function ProjectIdPage({
         />
       </Suspense>
     </div>
+    </ProjectMilestones>
     </ProjectClientAudience>
     </ProjectReadOnly>
   );

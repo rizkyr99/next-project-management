@@ -1,5 +1,5 @@
 import { db } from '@/db/drizzle';
-import { label, member, project, task, taskApproval, taskAssignee, taskLabel, taskStatus, user } from '@/db/schema';
+import { label, member, milestone, project, task, taskApproval, taskAssignee, taskLabel, taskStatus, user } from '@/db/schema';
 import type { ApprovalState } from '@/features/approvals/states';
 import { WorkspaceTimelineView, type WorkspaceTimelineTask } from '@/features/timeline/components/workspace-timeline-view';
 import type { PortfolioProject } from '@/features/timeline/portfolio';
@@ -8,7 +8,7 @@ import { getSession } from '@/lib/auth-session';
 import { planAllows } from '@/lib/plans';
 import { getWorkspacePlan } from '@/lib/subscription';
 import { getActiveWorkspace } from '@/lib/workspace-context';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
@@ -33,13 +33,14 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
     <div className='border-b px-4 py-4'>
       <h1 className='text-lg font-semibold'>Timeline</h1>
       <p className='text-sm text-muted-foreground'>
-        Every active project and its scheduled tasks, side by side. Diamonds mark project deadlines.
+        Every active project and its scheduled tasks, side by side. Filled diamonds mark project deadlines, outlined ones milestones.
       </p>
     </div>
   );
 
   // Not on the plan: load nothing, show the upgrade.
-  if (!planAllows(await getWorkspacePlan(ws.id), 'workspaceTimeline')) {
+  const plan = await getWorkspacePlan(ws.id);
+  if (!planAllows(plan, 'workspaceTimeline')) {
     return (
       <div className='flex flex-1 flex-col'>
         {header}
@@ -50,6 +51,7 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
           projects={[]}
           tasks={[]}
           truncated={false}
+          milestones={[]}
           members={[]}
           labels={[]}
         />
@@ -61,7 +63,7 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
   const lastColumnId = sql`(select s.id from ${taskStatus} s where s.project_id = ${task.projectId} order by s."order" desc limit 1)`;
   const done = sql<boolean>`${task.statusId} = ${lastColumnId}`;
 
-  const [projects, rows, members, labels] = await Promise.all([
+  const [projects, rows, members, labels, milestones] = await Promise.all([
     db
       .select({ id: project.id, name: project.name, key: project.key, deadline: project.deadline, status: project.status })
       .from(project)
@@ -109,6 +111,23 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
       .from(label)
       .where(eq(label.workspaceId, ws.id))
       .orderBy(asc(label.name)),
+    // Dated milestones of active projects, with how many of their tasks are done.
+    planAllows(plan, 'milestones')
+      ? db
+          .select({
+            id: milestone.id,
+            projectId: milestone.projectId,
+            name: milestone.name,
+            dueDate: sql<string>`${milestone.dueDate}`,
+            total: count(task.id),
+            done: sql<number>`count(${task.id}) filter (where ${done})`.mapWith(Number),
+          })
+          .from(milestone)
+          .innerJoin(project, eq(project.id, milestone.projectId))
+          .leftJoin(task, eq(task.milestoneId, milestone.id))
+          .where(and(eq(project.workspaceId, ws.id), isNull(project.archivedAt), isNotNull(milestone.dueDate)))
+          .groupBy(milestone.id)
+      : [],
   ]);
 
   const truncated = rows.length > MAX_TASKS;
@@ -170,6 +189,7 @@ export default async function WorkspaceTimelinePage({ params }: Readonly<{ param
         tasks={tasks}
         truncated={truncated}
         showApproval={approvalRows.length > 0}
+        milestones={milestones}
         members={members}
         labels={labels}
       />

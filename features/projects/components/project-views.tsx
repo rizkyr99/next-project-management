@@ -7,6 +7,7 @@ import { ListView } from './list-view';
 import { TableView } from './table-view';
 import { CalendarView } from '@/features/calendar/components/calendar-view';
 import { TimelineView } from '@/features/timeline/components/timeline-view';
+import { MilestonesView } from '@/features/milestones/components/milestones-view';
 import { parseView } from '../view';
 
 /** The page's project data, which each view reads its own subset of. */
@@ -40,6 +41,9 @@ export function ProjectViews({ project, commentCountMap, workspaceMembers, curre
   }
   if (view === 'timeline') {
     return <TimelineView project={project} currentUserId={currentUserId} />;
+  }
+  if (view === 'milestones') {
+    return <MilestonesView project={project} />;
   }
   if (view === 'table') {
     return <TableView key={dataKey} project={project} workspaceMembers={workspaceMembers} currentUserId={currentUserId} />;

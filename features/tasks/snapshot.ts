@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm';
 /**
  * A fingerprint of everything a project's board, list and task panel show:
  * each task's fields, the columns, the assignees, the comments (and who
- * can see them), approvals and listed files.
+ * can see them), approvals, listed files and milestones.
  *
  * It's built from the data itself, not from `updated_at`, so every kind of
  * change shows up: edits, moves, reorders, deletes, column renames, and
@@ -22,7 +22,7 @@ export async function projectSnapshot(projectId: string): Promise<string> {
       coalesce((
         select string_agg(
           concat_ws('|', t.id, t.status_id, t."order", t.title, t.priority, t.due_date, t.due_has_time, t.start_date,
-                    md5(coalesce(t.description, '')), t.updated_at),
+                    md5(coalesce(t.description, '')), t.milestone_id, t.updated_at),
           ',' order by t.id)
         from task t where t.project_id = ${projectId}
       ), '')
@@ -58,6 +58,10 @@ export async function projectSnapshot(projectId: string): Promise<string> {
       || '#' || coalesce((
         select string_agg(concat_ws('|', f.id, f.client_visible), ',' order by f.id)
         from attachment f where f.project_id = ${projectId} and f.listed
+      ), '')
+      || '#' || coalesce((
+        select string_agg(concat_ws('|', m.id, m.name, m.due_date), ',' order by m.id)
+        from milestone m where m.project_id = ${projectId}
       ), '')
       || '#' || coalesce((select concat_ws('|', name, coalesce(description, ''), client_name, deadline, status, archived_at) from project where id = ${projectId}), '')
     ) as snap

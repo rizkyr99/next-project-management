@@ -20,8 +20,10 @@ import { useId, useMemo, useState } from 'react';
 import { computeTimelineWindow, placeTimelineBar, timelineRangeLabel, type TimelineWindow, type TimelineZoom } from '../layout';
 import { buildPortfolio, portfolioExtent, type PortfolioGroup, type PortfolioProject } from '../portfolio';
 import { TimelineHeader, TimelineRow, TrackBackdrop, useTimelineParams, type TimelineTask } from './timeline-view';
+import { MilestoneMarkers, type MilestoneMarker } from '@/features/milestones/components/milestone-markers';
 
 export type WorkspaceTimelineTask = TimelineTask & { projectId: string };
+export type WorkspaceMilestone = MilestoneMarker & { projectId: string };
 
 interface WorkspaceTimelineViewProps {
   /** The plan doesn't include it: nothing was loaded, show the upgrade. */
@@ -34,6 +36,8 @@ interface WorkspaceTimelineViewProps {
   truncated: boolean;
   /** Some task has a client approval round: offer the approval filter. */
   showApproval?: boolean;
+  /** Dated milestones of these projects, drawn on each project's row. */
+  milestones: WorkspaceMilestone[];
   members: { id: string; name: string }[];
   labels: LabelInfo[];
 }
@@ -65,6 +69,7 @@ function Portfolio({
   tasks,
   truncated,
   showApproval = false,
+  milestones,
   members,
   labels,
 }: Readonly<WorkspaceTimelineViewProps>) {
@@ -108,9 +113,24 @@ function Portfolio({
     return all;
   }, [shownProjects, visible, filtering, hideDone, withTasks]);
 
+  const milestonesByProject = useMemo(() => {
+    const map = new Map<string, WorkspaceMilestone[]>();
+    for (const m of milestones) map.set(m.projectId, [...(map.get(m.projectId) ?? []), m]);
+    return map;
+  }, [milestones]);
+
   const window = useMemo(
-    () => computeTimelineWindow(portfolioExtent(groups), { zoom, anchor, today }),
-    [groups, zoom, anchor, today],
+    () =>
+      computeTimelineWindow(
+        [
+          ...portfolioExtent(groups),
+          ...groups.flatMap((g) =>
+            (milestonesByProject.get(g.project.id) ?? []).map((m) => ({ id: `milestone:${m.id}`, startDate: m.dueDate })),
+          ),
+        ],
+        { zoom, anchor, today },
+      ),
+    [groups, milestonesByProject, zoom, anchor, today],
   );
 
   const toolbar = (
@@ -190,6 +210,8 @@ function Portfolio({
                   window={window}
                   trackWidth={trackWidth}
                   workspaceSlug={workspaceSlug}
+                  milestones={milestonesByProject.get(g.project.id) ?? []}
+                  today={today}
                   collapsed={collapsed.has(g.project.id)}
                   onToggle={() => toggle(g.project.id)}
                 />
@@ -321,6 +343,8 @@ function ProjectRow({
   window,
   trackWidth,
   workspaceSlug,
+  milestones,
+  today,
   collapsed,
   onToggle,
 }: Readonly<{
@@ -328,6 +352,8 @@ function ProjectRow({
   window: TimelineWindow;
   trackWidth: number;
   workspaceSlug: string;
+  milestones: WorkspaceMilestone[];
+  today: string;
   collapsed: boolean;
   onToggle: () => void;
 }>) {
@@ -391,6 +417,7 @@ function ProjectRow({
             <span className='sr-only'>{deadlineText}</span>
           </div>
         )}
+        <MilestoneMarkers window={window} markers={milestones} today={today} />
       </div>
     </div>
   );

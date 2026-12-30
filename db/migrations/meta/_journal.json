@@ -211,6 +211,13 @@
       "when": 1798536571026,
       "tag": "0029_admin_dashboard",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798597230672,
+      "tag": "0030_milestones",
+      "breakpoints": true
     }
   ]
 }
