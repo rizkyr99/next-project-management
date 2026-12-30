@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { chain } from '../../helpers/db-mock';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import type { SQL } from 'drizzle-orm';
 
 const db = vi.hoisted(() => ({ select: vi.fn(), insert: vi.fn(), update: vi.fn(), delete: vi.fn() }));
 vi.mock('@/db/drizzle', () => ({ db }));
@@ -23,6 +25,24 @@ const TASK = '22222222-2222-4222-8222-222222222222';
 const M1 = '33333333-3333-4333-8333-333333333333';
 const ws = { id: 'ws-1', slug: 'acme' };
 const session = { user: { id: 'u-1' } };
+
+const dialect = new PgDialect();
+
+/** Like chain(), but keeps what was passed to where() so a test can read the SQL. */
+function capturing<T>(result: T) {
+  const seen: { where?: SQL } = {};
+  const proxy: unknown = new Proxy(
+    {},
+    {
+      get(_t, prop) {
+        if (prop === 'then') return (res: (v: T) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(result).then(res, rej);
+        if (prop === 'where') return (w: SQL) => ((seen.where = w), proxy);
+        return () => proxy;
+      },
+    },
+  );
+  return { proxy, where: () => dialect.sqlToQuery(seen.where!) };
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -70,11 +90,19 @@ describe('createMilestone', () => {
 describe('updateMilestone and deleteMilestone', () => {
   it('checks access through the milestone’s own project', async () => {
     db.select.mockReturnValueOnce(chain([{ id: M1, name: 'Beta', projectId: PROJECT }]));
-    const set = vi.fn(() => chain(undefined));
+    const set = vi.fn(() => chain([{ id: M1 }]));
     db.update.mockReturnValue({ set });
     expect(await updateMilestone({ milestoneId: M1, name: 'Public beta', dueDate: null })).toEqual({ success: true });
     expect(requireProjectAccess).toHaveBeenCalledWith(PROJECT);
     expect(set).toHaveBeenCalledWith({ name: 'Public beta', dueDate: null });
+  });
+
+  it('reports a milestone deleted while the dialog was open', async () => {
+    db.select.mockReturnValueOnce(chain([{ id: M1, name: 'Beta', projectId: PROJECT }]));
+    db.update.mockReturnValue({ set: () => chain([]) });
+    expect(await updateMilestone({ milestoneId: M1, name: 'Beta', dueDate: null })).toEqual({
+      error: 'That milestone no longer exists.',
+    });
   });
 
   it('treats an unknown milestone as not found', async () => {
@@ -101,26 +129,42 @@ describe('updateMilestone and deleteMilestone', () => {
 
 describe('setTaskMilestone', () => {
   it('puts a task in a milestone of its own project and logs it', async () => {
-    db.select.mockReturnValueOnce(chain([{ name: 'Beta' }]));
-    const set = vi.fn(() => chain(undefined));
+    const lookup = capturing([{ name: 'Beta' }]);
+    db.select.mockReturnValueOnce(lookup.proxy);
+    const set = vi.fn(() => chain([{ id: TASK }]));
     db.update.mockReturnValue({ set });
     expect(await setTaskMilestone({ taskId: TASK, milestoneId: M1 })).toEqual({ success: true });
     expect(set).toHaveBeenCalledWith({ milestoneId: M1 });
     expect(insertActivity).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'task.milestone_changed', metadata: { taskTitle: 'Wireframes', milestoneName: 'Beta' } }),
     );
+    // The lookup is limited to the task's own project.
+    const q = lookup.where();
+    expect(q.sql).toContain('"milestone"."project_id" = $');
+    expect(q.params).toEqual(expect.arrayContaining([M1, PROJECT]));
+  });
+
+  it('logs nothing when the task moved to another project meanwhile', async () => {
+    db.select.mockReturnValueOnce(chain([{ name: 'Beta' }]));
+    db.update.mockReturnValue({ set: () => chain([]) });
+    expect(await setTaskMilestone({ taskId: TASK, milestoneId: M1 })).toEqual({
+      error: 'That task was just moved. Open it again and retry.',
+    });
+    expect(insertActivity).not.toHaveBeenCalled();
   });
 
   it('refuses a milestone from another project', async () => {
-    db.select.mockReturnValueOnce(chain([]));
+    const lookup = capturing([]);
+    db.select.mockReturnValueOnce(lookup.proxy);
     const res = await setTaskMilestone({ taskId: TASK, milestoneId: M1 });
     expect(res).toEqual({ error: 'That milestone no longer exists.' });
     expect(db.update).not.toHaveBeenCalled();
+    expect(lookup.where().params).toContain(PROJECT);
   });
 
   it('can always take a task out of its milestone, even without Pro', async () => {
     vi.mocked(planGateProblem).mockResolvedValue(PLAN_GATE_MESSAGES.milestones);
-    const set = vi.fn(() => chain(undefined));
+    const set = vi.fn(() => chain([{ id: TASK }]));
     db.update.mockReturnValue({ set });
     expect(await setTaskMilestone({ taskId: TASK, milestoneId: null })).toEqual({ success: true });
     expect(set).toHaveBeenCalledWith({ milestoneId: null });

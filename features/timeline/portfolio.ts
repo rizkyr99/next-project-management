@@ -24,7 +24,7 @@ export interface PortfolioGroup<T extends PortfolioTask> {
   project: PortfolioProject;
   /** Scheduled tasks, earliest first. */
   tasks: T[];
-  /** From the first task's start to the last task's end or the deadline, whichever is later. */
+  /** From the earliest of its tasks, deadline and milestones to the latest. */
   span: Span | null;
 }
 
@@ -34,12 +34,14 @@ function compareSpans(a: Span, b: Span) {
 
 /**
  * Groups scheduled tasks under their projects. Projects with neither a
- * scheduled task nor a deadline are left out (nothing to draw); the rest are
- * ordered by when they start, then by name.
+ * scheduled task, a deadline nor a dated milestone are left out (nothing to
+ * draw); the rest are ordered by when they start, then by name.
+ * `milestoneDays` maps a project to its milestones' days.
  */
 export function buildPortfolio<T extends PortfolioTask>(
   projects: readonly PortfolioProject[],
   tasks: readonly T[],
+  milestoneDays: ReadonlyMap<string, readonly string[]> = new Map(),
 ): PortfolioGroup<T>[] {
   const byProject = new Map<string, T[]>();
   for (const t of tasks) {
@@ -59,9 +61,11 @@ export function buildPortfolio<T extends PortfolioTask>(
       if (!start || s.start < start) start = s.start;
       if (!end || s.end > end) end = s.end;
     }
-    if (project.deadline) {
-      if (!start) start = project.deadline;
-      if (!end || project.deadline > end) end = project.deadline;
+    // A deadline or milestone day stretches the span like a one-day task.
+    for (const day of [project.deadline, ...(milestoneDays.get(project.id) ?? [])]) {
+      if (!day) continue;
+      if (!start || day < start) start = day;
+      if (!end || day > end) end = day;
     }
     if (!start || !end) continue;
     groups.push({ project, tasks: list, span: { start, end } });

@@ -71,6 +71,26 @@ describe('buildPortfolio', () => {
   });
 });
 
+describe('buildPortfolio with milestones', () => {
+  it('keeps a project that only has dated milestones, spanning them', () => {
+    const groups = buildPortfolio(
+      [project('np', 'NeatPost'), project('gc', 'GymCore')],
+      [],
+      new Map([['np', ['2027-02-11', '2027-01-14']]]),
+    );
+    expect(groups.map((g) => [g.project.id, g.span])).toEqual([['np', { start: '2027-01-14', end: '2027-02-11' }]]);
+  });
+
+  it('stretches a project past its last task to a later milestone', () => {
+    const [g] = buildPortfolio(
+      [project('np', 'NeatPost')],
+      [{ id: 't', projectId: 'np', done: false, startDate: '2027-01-01', dueDate: due('2027-01-07') }],
+      new Map([['np', ['2027-01-20']]]),
+    );
+    expect(g.span).toEqual({ start: '2027-01-01', end: '2027-01-20' });
+  });
+});
+
 describe('portfolioExtent', () => {
   it('covers tasks and deadlines', () => {
     const groups = buildPortfolio(

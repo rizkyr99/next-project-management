@@ -26,8 +26,6 @@ import { ProjectClientAudience, ProjectReadOnly } from '@/features/projects/read
 import { formatTaskId } from '@/features/tasks/identifier';
 import { projectAudience } from '@/lib/project-audience';
 import { ProjectMilestones } from '@/features/milestones/context';
-import { getWorkspacePlan } from '@/lib/subscription';
-import { planAllows } from '@/lib/plans';
 
 
 export async function generateMetadata({
@@ -132,17 +130,14 @@ export default async function ProjectIdPage({
           .where(and(eq(savedView.projectId, projectId), eq(savedView.userId, session.user.id)))
           .orderBy(asc(savedView.name)),
 
-    // Milestones are Pro: on Free none are sent, so their controls don't show.
-    getWorkspacePlan(currentWorkspace.id).then((plan) =>
-      planAllows(plan, 'milestones')
-        ? db
-            .select({ id: milestone.id, name: milestone.name, dueDate: milestone.dueDate })
-            .from(milestone)
-            .innerJoin(project, eq(project.id, milestone.projectId))
-            // Joined to the project so another workspace's ID returns nothing.
-            .where(and(eq(milestone.projectId, projectId), eq(project.workspaceId, currentWorkspace.id)))
-        : [],
-    ),
+    // Always sent, even on Free: the views offer only cleanup (remove,
+    // delete) where the plan doesn't include milestones.
+    db
+      .select({ id: milestone.id, name: milestone.name, dueDate: milestone.dueDate })
+      .from(milestone)
+      .innerJoin(project, eq(project.id, milestone.projectId))
+      // Joined to the project so another workspace's ID returns nothing.
+      .where(and(eq(milestone.projectId, projectId), eq(project.workspaceId, currentWorkspace.id))),
   ]);
 
   if (!data) notFound();

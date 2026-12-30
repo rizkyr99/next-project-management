@@ -24,6 +24,7 @@ import { useEffect, useState } from "react";
 import { useTaskFilters } from "../use-task-filters";
 import { useProjectMilestones } from "@/features/milestones/context";
 import { compareMilestones } from "@/features/milestones/progress";
+import { useUpgrade } from "@/features/billing/components/upgrade";
 
 const ANY = "any";
 
@@ -61,7 +62,10 @@ export function TaskFilterBar({
 }: FilterBarProps) {
   const { filters, active, setFilter, clear } = useTaskFilters();
   // The project's milestones (none outside a project page, or on Free).
-  const milestones = [...useProjectMilestones()].sort(compareMilestones);
+  // Offered only on plans with milestones; a filter already set stays clearable.
+  const milestonesOn = useUpgrade().canUse("milestones");
+  const projectMilestones = useProjectMilestones();
+  const milestones = milestonesOn ? [...projectMilestones].sort(compareMilestones) : [];
   // Local text so typing stays smooth; the URL follows shortly after. The
   // URL only overrides the box when it changed from elsewhere (a shared
   // link, Back, "Clear filters"), never with an older value we wrote
@@ -422,7 +426,7 @@ export function ActiveFilterChips({
       value:
         filters.milestone === "none"
           ? "No milestone"
-          : (milestones.find((m) => m.id === filters.milestone)?.name ?? "Deleted milestone"),
+          : (milestones.find((m) => m.id === filters.milestone)?.name ?? "Unavailable milestone"),
       onRemove: () => setFilter("milestone", null),
     });
   }
