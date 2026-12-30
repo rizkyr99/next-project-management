@@ -1,8 +1,11 @@
+import { BASECAMP_USD, idrShort, PER_SEAT_USD, PRICES_CHECKED, usd } from '@/lib/competitor-prices';
 import { PLAN_DETAILS, TRIAL_DAYS, type PlanName } from '@/lib/plans';
 import type { Locale } from './locale';
 
 const PRO = PLAN_DETAILS.pro;
 const STUDIO = PLAN_DETAILS.studio;
+/** The Compare table's example team. */
+const TEAM = 8;
 
 export type CompareCell = true | false | string;
 
@@ -58,6 +61,7 @@ export interface MarketingCopy {
     perMonth: string;
     perYear: string;
     perSeatLabel: string;
+    pricesNote: string;
     estimatedSavings: string;
     to: string;
     upTo: string;
@@ -268,6 +272,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       perMonth: '/mo',
       perYear: '/year',
       perSeatLabel: '/seat',
+      pricesNote: `Other tools: lowest paid plan, billed yearly, ${PRICES_CHECKED.en}.`,
       estimatedSavings: 'Estimated savings:',
       to: 'to',
       upTo: 'up to',
@@ -625,44 +630,44 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       eyebrow: 'Compare',
       title: 'Why small studios switch to Tide.',
       subtitle:
-        'Per-seat project tools punish you every time you hire a designer, invite a contractor or onboard a client. Tide gives your whole workspace flat monthly pricing with client collaboration built in.',
+        'Per-seat project tools cost more every time you hire a designer or bring in a contractor. Tide gives your whole workspace flat monthly pricing with client collaboration built in.',
       matrixTitle: 'Feature and pricing comparison',
-      matrixSubtitle: 'Publicly listed monthly starting rates for paid tiers, compared side by side.',
+      matrixSubtitle: `Based on each tool’s public pricing and help pages in ${PRICES_CHECKED.en}. Other tools’ prices are for the lowest paid plan that fits, billed yearly where offered.`,
       capabilityHeader: 'Capability',
       rows: [
         {
           label: 'Pricing model',
           tide: `Flat ($${PRO.priceMonthly} or $${STUDIO.priceMonthly}/mo)`,
-          linear: 'Per seat ($8+/user)',
-          asana: 'Per seat ($11+/user)',
-          clickup: 'Per seat ($7+/user)',
-          basecamp: 'Per seat ($15) or $299 flat',
+          linear: `Per seat (${usd(PER_SEAT_USD.linear)}+/user)`,
+          asana: `Per seat (${usd(PER_SEAT_USD.asana)}+/user)`,
+          clickup: `Per seat (${usd(PER_SEAT_USD.clickup)}+/user)`,
+          basecamp: `Flat, by size (${usd(BASECAMP_USD.lowest)} to ${usd(BASECAMP_USD.unlimited)}/mo)`,
         },
         {
-          label: '8-person team cost',
+          label: `${TEAM}-person team cost`,
           tide: `$${PRO.priceMonthly} to $${STUDIO.priceMonthly}/mo`,
-          linear: '$64/mo',
-          asana: '$88/mo',
-          clickup: '$56/mo',
-          basecamp: '$120/mo',
+          linear: `${usd(PER_SEAT_USD.linear * TEAM)}/mo`,
+          asana: `${usd(PER_SEAT_USD.asana * TEAM)}/mo`,
+          clickup: `${usd(PER_SEAT_USD.clickup * TEAM)}/mo`,
+          basecamp: `${usd(BASECAMP_USD.tenPeople)}/mo`,
         },
-        { label: 'Free client guests', tide: true, linear: false, asana: 'Limited', clickup: 'Limited', basecamp: true },
-        { label: 'Internal vs. client-shared comments', tide: true, linear: false, asana: false, clickup: false, basecamp: true },
-        { label: 'One-click client approvals', tide: true, linear: false, asana: 'Higher tier', clickup: 'Add-on / setup', basecamp: false },
-        { label: 'Read-only share links (no login)', tide: true, linear: false, asana: true, clickup: true, basecamp: false },
+        { label: 'Free client guests', tide: true, linear: 'Billed as members', asana: true, clickup: 'Limited seats', basecamp: 'Count as users' },
+        { label: 'Internal vs. client-shared comments', tide: true, linear: false, asana: false, clickup: false, basecamp: 'Per item' },
+        { label: 'One-click client approvals', tide: true, linear: false, asana: 'Higher tier', clickup: 'Via comments', basecamp: false },
+        { label: 'Read-only share links (no login)', tide: true, linear: 'Documents only', asana: true, clickup: true, basecamp: 'Per item' },
         {
           label: 'Board, List, Table, Calendar, Timeline',
           tide: true,
-          linear: 'Board, List, Roadmap',
+          linear: 'Board, List, Timeline',
           asana: true,
           clickup: true,
-          basecamp: 'Card table & lists',
+          basecamp: 'Card table, lists, calendar',
         },
-        { label: 'Milestones with progress', tide: true, linear: true, asana: true, clickup: true, basecamp: false },
+        { label: 'Milestones with progress', tide: true, linear: true, asana: true, clickup: true, basecamp: 'Calendar dates' },
         { label: 'Every project on one timeline', tide: true, linear: true, asana: 'Higher tier', clickup: true, basecamp: 'Lineup' },
-        { label: 'Task IDs (e.g. NP-12)', tide: true, linear: true, asana: false, clickup: 'Paid add-on', basecamp: false },
-        { label: 'Built-in OAuth 2.1 MCP server', tide: true, linear: true, asana: 'Beta', clickup: false, basecamp: false },
-        { label: 'Built-in project calls', tide: true, linear: false, asana: false, clickup: false, basecamp: false },
+        { label: 'Task IDs (e.g. NP-12)', tide: true, linear: true, asana: true, clickup: 'Higher tier', basecamp: false },
+        { label: 'Official MCP server', tide: true, linear: true, asana: true, clickup: true, basecamp: true },
+        { label: 'Built-in video calls', tide: true, linear: false, asana: false, clickup: true, basecamp: false },
       ],
       yesLabel: 'Yes',
       noLabel: 'No',
@@ -895,6 +900,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       perMonth: '/bln',
       perYear: '/tahun',
       perSeatLabel: '/orang',
+      pricesNote: `Aplikasi lain: paket berbayar termurah, ditagih tahunan, ${PRICES_CHECKED.id}. Kurs perkiraan.`,
       estimatedSavings: 'Estimasi penghematan:',
       to: 'hingga',
       upTo: 'hingga',
@@ -1252,44 +1258,44 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       eyebrow: 'Perbandingan',
       title: 'Kenapa studio kecil beralih ke Tide.',
       subtitle:
-        'Aplikasi proyek berbayar per orang membuat tagihan membengkak setiap kali Anda menambah desainer, freelancer, atau klien. Tide menawarkan harga flat bulanan per workspace dengan kolaborasi klien bawaan.',
+        'Aplikasi proyek berbayar per orang membuat tagihan membengkak setiap kali Anda menambah desainer atau freelancer. Tide menawarkan harga flat bulanan per workspace dengan kolaborasi klien bawaan.',
       matrixTitle: 'Perbandingan fitur dan harga',
-      matrixSubtitle: 'Perbandingan paket berbayar awal yang dipublikasikan secara umum.',
+      matrixSubtitle: `Berdasarkan halaman harga dan bantuan publik tiap aplikasi per ${PRICES_CHECKED.id}. Harga aplikasi lain adalah paket berbayar termurah yang mencukupi, ditagih tahunan jika tersedia, dengan kurs perkiraan.`,
       capabilityHeader: 'Kemampuan',
       rows: [
         {
           label: 'Model harga',
           tide: `Flat (Rp ${(PRO.priceMonthlyIdr / 1000).toFixed(0)}rb atau Rp ${(STUDIO.priceMonthlyIdr / 1000).toFixed(0)}rb/bln)`,
-          linear: 'Per orang (~Rp 130rb+/org)',
-          asana: 'Per orang (~Rp 180rb+/org)',
-          clickup: 'Per orang (~Rp 115rb+/org)',
-          basecamp: 'Per orang (~Rp 245rb) / Rp 4,9jt flat',
+          linear: `Per orang (~${idrShort(PER_SEAT_USD.linear)}+/org)`,
+          asana: `Per orang (~${idrShort(PER_SEAT_USD.asana)}+/org)`,
+          clickup: `Per orang (~${idrShort(PER_SEAT_USD.clickup)}+/org)`,
+          basecamp: `Flat per ukuran (~${idrShort(BASECAMP_USD.lowest)} s/d ${idrShort(BASECAMP_USD.unlimited)}/bln)`,
         },
         {
-          label: 'Biaya tim 8 orang',
+          label: `Biaya tim ${TEAM} orang`,
           tide: `Rp ${(PRO.priceMonthlyIdr / 1000).toFixed(0)}rb s/d Rp ${(STUDIO.priceMonthlyIdr / 1000).toFixed(0)}rb/bln`,
-          linear: '~Rp 1,04 jt/bln',
-          asana: '~Rp 1,43 jt/bln',
-          clickup: '~Rp 910 rb/bln',
-          basecamp: '~Rp 1,95 jt/bln',
+          linear: `~${idrShort(PER_SEAT_USD.linear * TEAM)}/bln`,
+          asana: `~${idrShort(PER_SEAT_USD.asana * TEAM)}/bln`,
+          clickup: `~${idrShort(PER_SEAT_USD.clickup * TEAM)}/bln`,
+          basecamp: `~${idrShort(BASECAMP_USD.tenPeople)}/bln`,
         },
-        { label: 'Tamu klien gratis', tide: true, linear: false, asana: 'Terbatas', clickup: 'Terbatas', basecamp: true },
-        { label: 'Komentar internal vs. klien', tide: true, linear: false, asana: false, clickup: false, basecamp: true },
-        { label: 'Approval klien sekali klik', tide: true, linear: false, asana: 'Paket mahal', clickup: 'Add-on / setup', basecamp: false },
-        { label: 'Tautan bagikan read-only', tide: true, linear: false, asana: true, clickup: true, basecamp: false },
+        { label: 'Tamu klien gratis', tide: true, linear: 'Ditagih sebagai anggota', asana: true, clickup: 'Kursi terbatas', basecamp: 'Dihitung pengguna' },
+        { label: 'Komentar internal vs. klien', tide: true, linear: false, asana: false, clickup: false, basecamp: 'Per item' },
+        { label: 'Approval klien sekali klik', tide: true, linear: false, asana: 'Paket lebih tinggi', clickup: 'Lewat komentar', basecamp: false },
+        { label: 'Tautan bagikan read-only', tide: true, linear: 'Hanya dokumen', asana: true, clickup: true, basecamp: 'Per item' },
         {
           label: 'Board, List, Table, Kalender, Timeline',
           tide: true,
-          linear: 'Board, List, Roadmap',
+          linear: 'Board, List, Timeline',
           asana: true,
           clickup: true,
-          basecamp: 'Kartu & daftar',
+          basecamp: 'Kartu, daftar, kalender',
         },
-        { label: 'Milestone dengan progres', tide: true, linear: true, asana: true, clickup: true, basecamp: false },
+        { label: 'Milestone dengan progres', tide: true, linear: true, asana: true, clickup: true, basecamp: 'Tanggal kalender' },
         { label: 'Semua proyek dalam satu timeline', tide: true, linear: true, asana: 'Paket lebih tinggi', clickup: true, basecamp: 'Lineup' },
-        { label: 'ID tugas (mis. NP-12)', tide: true, linear: true, asana: false, clickup: 'Add-on berbayar', basecamp: false },
-        { label: 'Server MCP OAuth 2.1 bawaan', tide: true, linear: true, asana: 'Beta', clickup: false, basecamp: false },
-        { label: 'Panggilan proyek bawaan', tide: true, linear: false, asana: false, clickup: false, basecamp: false },
+        { label: 'ID tugas (mis. NP-12)', tide: true, linear: true, asana: true, clickup: 'Paket lebih tinggi', basecamp: false },
+        { label: 'Server MCP resmi', tide: true, linear: true, asana: true, clickup: true, basecamp: true },
+        { label: 'Panggilan video bawaan', tide: true, linear: false, asana: false, clickup: true, basecamp: false },
       ],
       yesLabel: 'Ya',
       noLabel: 'Tidak',
