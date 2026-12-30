@@ -189,7 +189,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
         heading: 'Free, Pro and Studio',
         paragraphs: [
           `Free is for a team of up to ${free.maxMembers} with unlimited projects and tasks, boards, lists, tables, timelines, labels, checklists, the built-in templates and ${formatBytes(free.storageBytes)} of files.`,
-          `Pro is $${pro.priceMonthly} per workspace per month (flat, no per-seat fees). It covers up to ${pro.maxMembers} team members, ${formatBytes(pro.storageBytes)} of files, Calendar view, custom templates and read-only share links.`,
+          `Pro is $${pro.priceMonthly} per workspace per month (flat, no per-seat fees). It covers up to ${pro.maxMembers} team members, ${formatBytes(pro.storageBytes)} of files, milestones, the workspace timeline, Calendar view, custom templates and read-only share links.`,
           `Studio is $${studio.priceMonthly} per workspace per month (flat). It adds unlimited team members, ${formatBytes(studio.storageBytes)} of files, free client guests, client approvals and Workload view.`,
         ],
       },
@@ -373,7 +373,7 @@ const HELP_ARTICLES_ID: HelpArticle[] = [
         heading: 'Free, Pro, dan Studio',
         paragraphs: [
           `Paket Free gratis selamanya untuk tim hingga ${free.maxMembers} anggota dengan proyek dan tugas tanpa batas, Board, List, Table, Timeline, label, checklist, template bawaan, dan ${formatBytes(free.storageBytes)} penyimpanan file.`,
-          `Paket Pro berharga ${proIdr} ($${pro.priceMonthly}) per workspace per bulan (flat, tanpa biaya per seat). Mencakup hingga ${pro.maxMembers} anggota tim, ${formatBytes(pro.storageBytes)} penyimpanan file, tampilan Kalender, template kustom, dan tautan bagikan read-only.`,
+          `Paket Pro berharga ${proIdr} ($${pro.priceMonthly}) per workspace per bulan (flat, tanpa biaya per seat). Mencakup hingga ${pro.maxMembers} anggota tim, ${formatBytes(pro.storageBytes)} penyimpanan file, milestone, timeline workspace, tampilan Kalender, template kustom, dan tautan bagikan read-only.`,
           `Paket Studio berharga ${studioIdr} ($${studio.priceMonthly}) per workspace per bulan (flat). Membuka anggota tim tanpa batas, ${formatBytes(studio.storageBytes)} penyimpanan file, tamu klien gratis, persetujuan klien, dan tampilan Workload.`,
         ],
       },

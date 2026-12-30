@@ -72,7 +72,7 @@ async function comment(page: Page, sheet: ReturnType<Page['getByRole']>, text: s
 }
 
 test('landing page screenshots (E4)', async ({ browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const slug = `northwind-${stamp}`;
   const owner = await person(browser, `maya+${stamp}@example.com`, 'Maya Chen');
   await owner.goto('/create-workspace');
@@ -182,6 +182,50 @@ test('landing page screenshots (E4)', async ({ browser }) => {
   await sql`update task_approval set created_at = created_at - interval '20 hours',
       responded_at = responded_at - interval '17 hours'
     where task_id in (select t.id from task t join project p on p.id = t.project_id where p.workspace_id = ${ws})`;
+
+  // 0. Each job planned in phases: [project, milestone, date, its tasks as [title, start, due]], in days from today.
+  const phases: [string, string, number, [string, number, number][]][] = [
+    ['Acme website', 'Discovery', -2, [['Kickoff call', -12, -12], ['Sitemap and content plan', -11, -7], ['Wireframes', -7, -2]]],
+    ['Acme website', 'Design sign-off', 9, [['Visual design', -2, 8], ['Copywriting', -1, 8]]],
+    ['Acme website', 'Launch', 34, [['Build', 9, 23], ['Testing and fixes', 23, 28], ['Client review round', 28, 30], ['Launch', 33, 33]]],
+    ['Globex rebrand', 'Direction chosen', 12, [['Discovery workshop', -4, -4], ['Competitor and market review', -3, 2], ['Moodboards', 1, 5], ['Logo concepts', 5, 11]]],
+    ['Globex rebrand', 'Brand handover', 31, [['Logo refinement', 12, 18], ['Colour and type system', 16, 21], ['Brand guidelines', 21, 28], ['Final files and handover', 28, 31]]],
+  ];
+  for (const [project, name, due, tasks] of phases) {
+    const [{ id: projectId }] = await sql`select id from project where workspace_id = ${ws} and name = ${project}`;
+    const [{ id }] = await sql`insert into milestone (id, project_id, name, due_date) values (gen_random_uuid()::text, ${projectId}, ${name}, ${day(due)}) returning id`;
+    for (const [title, from, to] of tasks) {
+      const rows = await sql`update task set milestone_id = ${id}, start_date = ${day(from)}, due_date = ${`${day(to)}T12:00:00Z`}
+        where project_id = ${projectId} and title = ${title} returning id`;
+      expect(rows, `${project}: ${title}`).toHaveLength(1);
+    }
+  }
+  const globexDeadline = (offset: number) =>
+    sql`update project set deadline = ${day(offset)} where workspace_id = ${ws} and name = 'Globex rebrand'`;
+  await globexDeadline(32);
+
+  // A narrower window, without the sidebar: names, progress and tasks all legible at half the page's width.
+  await owner.setViewportSize({ width: 1060, height: 900 });
+  await owner.goto(`${acme}?view=milestones`);
+  const signOff = owner.getByRole('listitem', { name: 'Design sign-off' });
+  await expect(signOff.getByText('0 of 2 done')).toBeVisible({ timeout: 15000 });
+  await owner.waitForTimeout(800);
+  await save(await owner.screenshot({ clip: { x: 257, y: 62, width: 803, height: 640 } }), 'milestones');
+  await owner.setViewportSize({ width: 1440, height: 900 });
+
+  await owner.goto(`/workspaces/${slug}/timeline?tzoom=months&tstart=${day(-14)}`);
+  await expect(owner.getByRole('group', { name: 'Globex rebrand' })).toBeVisible({ timeout: 15000 });
+  // Folded to its summary row, Acme leaves room for all three projects.
+  await owner.getByRole('button', { name: 'Hide Acme website tasks' }).click();
+  await expect(owner.getByRole('group', { name: 'Initech content' })).toBeInViewport();
+  await owner.waitForTimeout(800);
+  await save(await owner.screenshot({ clip: { x: 257, y: 145, width: 1183, height: 755 } }), 'workspace-timeline');
+
+  // The shots below show a tight week: Globex due soon, and no past dates on finished cards.
+  await globexDeadline(3);
+  await sql`update task set start_date = null where project_id in (select id from project where workspace_id = ${ws})`;
+  await sql`update task set due_date = null where title = any(${['Kickoff call', 'Sitemap and content plan', 'Wireframes', 'Discovery workshop']})
+    and project_id in (select id from project where workspace_id = ${ws})`;
 
   // 1. The client's view: the request waiting for them, and the conversation.
   clientSheet = await openTask(client, acme, 'Visual design');

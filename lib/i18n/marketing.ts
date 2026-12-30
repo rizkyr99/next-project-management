@@ -16,6 +16,7 @@ export interface MarketingCopy {
     login: string;
     startTrial: string;
     homeAria: string;
+    menu: string;
   };
   footer: {
     tagline: string;
@@ -71,9 +72,15 @@ export interface MarketingCopy {
     startTrial: string;
     exploreFeatures: string;
     heroFootnote: string;
+    storyHeading: string;
+    storyIntro: string;
+    /** The steps of a client job, in order: plan, work, sign-off, every project. */
     moments: {
+      step: string;
       title: string;
       body: string[];
+      /** Which plans include it. */
+      plans: string;
       alt: string;
     }[];
     featuresHeading: string;
@@ -200,6 +207,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       login: 'Log in',
       startTrial: 'Start free trial',
       homeAria: 'Tide home',
+      menu: 'Menu',
     },
     footer: {
       tagline: 'Project management for studios and agencies',
@@ -271,33 +279,53 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       seeUpdates: 'See updates',
       heroTitle: 'Client work, without the email chains.',
       heroBody:
-        'Tide is where small studios and agencies run their projects: fast views and milestones for your team, a dedicated place for each client to follow progress and approve work, and flat monthly pricing with no per-seat tax.',
+        'Tide is project management for small studios and agencies. Plan each job in phases, let clients follow along and sign off, and pay one flat monthly price with no per-seat fees.',
       startTrial: 'Start your free trial',
       exploreFeatures: 'Explore features',
       heroFootnote: `${TRIAL_DAYS} days of Studio, no card. Then flat workspace plans from $${PRO.priceMonthly}/month, or stay on Free.`,
+      storyHeading: 'How a client job runs in Tide',
+      storyIntro:
+        'For web studios, design agencies and small product teams that deliver work to clients. No sprints to run: plan in phases, keep the board moving, and get the work signed off.',
       moments: [
         {
-          title: 'Bring the client in, only where they belong',
+          step: 'Plan',
+          title: 'Break the job into phases',
           body: [
-            'Invite a client as a guest on the projects that are theirs. They see where the work stands, what’s waiting on them and what you’ve shared.',
+            'Give each phase a milestone with a date, like “Design sign-off” or “Launch”, and put its tasks inside.',
+            'The progress bar fills as tasks reach Done, so “are we on track?” has an answer before anyone asks.',
+          ],
+          plans: 'Pro and Studio',
+          alt: 'The Acme website project in the Milestones view: Discovery, Design sign-off and Launch, each with its date, progress and tasks.',
+        },
+        {
+          step: 'Work',
+          title: 'Run the board, with the client in the room',
+          body: [
+            'Your team works the board. Invite the client as a guest, and they follow along on the projects that are theirs.',
             'They never see your other clients, your internal comments or the rest of your workspace.',
           ],
+          plans: 'Boards on every plan, client guests on Studio',
           alt: 'What a client sees: only the Acme website project, with tasks in To Do, In Progress, Client review and Done, one awaiting their approval.',
         },
         {
-          title: 'Sign-off in one click, not a reply-all',
+          step: 'Sign off',
+          title: 'Get a clear yes, not a reply-all',
           body: [
-            'Ask for approval on a task with a short note. The client gets an email in your studio’s name and approves, or asks for changes and says what.',
+            'Ask for approval on a task with a short note. The client gets an email in your studio’s name and approves, or says what to change.',
             'The answer shows on the card, reaches whoever asked, and stays in the task’s history.',
           ],
+          plans: 'Studio',
           alt: 'Maya Chen asked for approval on the Visual design task: “Homepage, About and Services are ready.” with Approve and Request changes buttons.',
         },
         {
-          title: 'Every project’s state before your first coffee',
+          step: 'Look ahead',
+          title: 'See every job on one timeline',
           body: [
-            'Your workspace home shows what’s late and due this week across every project, which jobs need a look and why, what’s waiting on clients and what they said.',
+            'All your active projects side by side, with their tasks, milestones and deadlines.',
+            'Spot two launches landing in the same week before you promise a client a date.',
           ],
-          alt: 'The studio overview: tasks due in the next 7 days, Globex rebrand marked at risk, one approval waiting on a client, and Sam Rivera’s latest feedback.',
+          plans: 'Pro and Studio',
+          alt: 'The workspace timeline: Acme website, Globex rebrand and Initech content on one roadmap, with task bars, milestones and deadlines.',
         },
       ],
       featuresHeading: 'Built for the way studios work',
@@ -308,8 +336,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           body: 'Comments, files and internal tasks stay private to your team. Share the ones meant for the client, one at a time.',
         },
         {
-          title: 'Plan in phases, see it all at once',
-          body: 'Group each project’s tasks into milestones with dates and progress, switch between six views, and see every project on one workspace timeline.',
+          title: 'Six views of every project',
+          body: 'Switch between Board, List, Table, Calendar, Timeline and Milestones, and keep your filters and saved views as you go.',
         },
         {
           title: 'Task IDs and instant search',
@@ -805,6 +833,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       login: 'Masuk',
       startTrial: 'Coba gratis',
       homeAria: 'Beranda Tide',
+      menu: 'Menu',
     },
     footer: {
       tagline: 'Manajemen proyek untuk studio dan agensi',
@@ -877,33 +906,53 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       seeUpdates: 'Lihat pembaruan',
       heroTitle: 'Kerja bareng klien, tanpa rantai email yang rumit.',
       heroBody:
-        'Tide membantu studio kecil dan agensi menjalankan proyek dengan rapi: tampilan kerja cepat dan milestone untuk tim Anda, ruang khusus bagi setiap klien untuk memantau progres dan menyetujui hasil kerja, serta harga flat bulanan tanpa biaya per orang.',
+        'Tide adalah manajemen proyek untuk studio kecil dan agensi. Rencanakan setiap proyek per fase, biarkan klien memantau dan menyetujui hasil kerja, dan bayar satu harga flat bulanan tanpa biaya per orang.',
       startTrial: 'Mulai coba gratis',
       exploreFeatures: 'Lihat semua fitur',
       heroFootnote: `${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu harga flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan, atau tetap di Free.`,
+      storyHeading: 'Begini proyek klien berjalan di Tide',
+      storyIntro:
+        'Untuk studio web, agensi desain, dan tim produk kecil yang mengerjakan proyek klien. Tanpa sprint: rencanakan per fase, jalankan board, lalu dapatkan persetujuan klien.',
       moments: [
         {
-          title: 'Undang klien, hanya di proyek yang tepat',
+          step: 'Rencanakan',
+          title: 'Bagi proyek menjadi beberapa fase',
           body: [
-            'Undang klien sebagai tamu khusus di proyek milik mereka. Mereka melihat progres tugas, hal yang menunggu persetujuan mereka, dan komentar atau file yang Anda bagikan.',
-            'Mereka tidak akan pernah melihat klien lain, diskusi internal tim, atau proyek lain di workspace Anda.',
+            'Beri setiap fase sebuah milestone bertanggal, misalnya “Persetujuan desain” atau “Peluncuran”, lalu masukkan tugasnya.',
+            'Bar progres terisi saat tugas mencapai Done, jadi pertanyaan “sudah sampai mana?” terjawab sebelum ditanyakan.',
           ],
+          plans: 'Pro dan Studio',
+          alt: 'Proyek website Acme di tampilan Milestone: Discovery, Design sign-off, dan Launch, masing-masing dengan tanggal, progres, dan tugasnya.',
+        },
+        {
+          step: 'Kerjakan',
+          title: 'Jalankan board bersama klien',
+          body: [
+            'Tim Anda bekerja di board. Undang klien sebagai tamu, dan mereka bisa mengikuti progres di proyek milik mereka.',
+            'Mereka tidak akan pernah melihat klien lain, komentar internal, atau proyek lain di workspace Anda.',
+          ],
+          plans: 'Board di semua paket, tamu klien di Studio',
           alt: 'Tampilan klien di Tide: hanya proyek website Acme dengan kolom To Do, In Progress, Client review, dan Done.',
         },
         {
-          title: 'Persetujuan sekali klik, bukan balas-membalas email',
+          step: 'Setujui',
+          title: 'Dapatkan persetujuan yang jelas, tanpa balas-membalas email',
           body: [
-            'Minta persetujuan langsung di tugas beserta catatan singkat. Klien menerima email atas nama studio Anda dan bisa menyetujui atau meminta revisi dalam satu klik.',
-            'Statusnya langsung tampil di kartu tugas, memberi notifikasi ke peminta, dan tersimpan rapi di riwayat tugas.',
+            'Minta persetujuan langsung di tugas beserta catatan singkat. Klien menerima email atas nama studio Anda, lalu menyetujui atau menuliskan revisinya.',
+            'Jawabannya tampil di kartu tugas, sampai ke orang yang meminta, dan tersimpan di riwayat tugas.',
           ],
+          plans: 'Studio',
           alt: 'Kartu permintaan persetujuan klien di Tide dengan tombol Setujui dan Minta revisi.',
         },
         {
-          title: 'Pantau semua proyek sebelum kopi pertama Anda',
+          step: 'Lihat ke depan',
+          title: 'Semua proyek dalam satu timeline',
           body: [
-            'Beranda workspace menampilkan tugas yang terlambat dan jatuh tempo minggu ini lintas proyek, proyek yang butuh perhatian, persetujuan yang menunggu klien, serta masukan terbaru mereka.',
+            'Semua proyek aktif berdampingan, lengkap dengan tugas, milestone, dan tenggatnya.',
+            'Lihat dua peluncuran yang jatuh di minggu yang sama sebelum Anda menjanjikan tanggal ke klien.',
           ],
-          alt: 'Ringkasan studio Tide menampilkan tenggat 7 hari ke depan, proyek berisiko, dan persetujuan klien.',
+          plans: 'Pro dan Studio',
+          alt: 'Timeline workspace: website Acme, rebrand Globex, dan konten Initech dalam satu roadmap, dengan bar tugas, milestone, dan tenggat.',
         },
       ],
       featuresHeading: 'Dirancang sesuai cara kerja studio',
@@ -914,8 +963,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           body: 'Komentar, file, dan tugas internal tetap privat untuk tim Anda. Bagikan ke klien hanya saat sudah siap.',
         },
         {
-          title: 'Rencanakan per fase, pantau semuanya sekaligus',
-          body: 'Kelompokkan tugas ke milestone lengkap dengan tanggal dan progres, pindah di antara enam tampilan, dan lihat semua proyek dalam satu timeline workspace.',
+          title: 'Enam tampilan untuk setiap proyek',
+          body: 'Pindah antara Board, List, Table, Kalender, Timeline, dan Milestone tanpa kehilangan filter dan tampilan tersimpan.',
         },
         {
           title: 'ID tugas dan pencarian instan',
