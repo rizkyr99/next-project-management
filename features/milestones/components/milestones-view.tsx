@@ -35,12 +35,14 @@ import { TaskIdentifier } from '@/features/tasks/components/task-identifier';
 import type { TaskData } from '@/features/tasks/components/task-meta';
 import { dayKey, formatDay } from '@/features/tasks/due';
 import { usePendingDeletes } from '@/features/tasks/pending-deletes';
+import { matchesFilters } from '@/features/tasks/filters';
+import { useTaskFilters } from '@/features/tasks/use-task-filters';
 import { openTask } from '@/features/tasks/task-link';
 import { useResetOnOpen } from '@/hooks/use-reset-on-open';
 import { upgradeReasonFor } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 import { Check, Flag, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useMemo, useState, useTransition } from 'react';
+import { useMemo, useState, useTransition, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { createMilestone, deleteMilestone, updateMilestone } from '../actions';
 import { useProjectMilestones } from '../context';
@@ -50,6 +52,7 @@ import type { MilestoneInfo } from '../schema';
 type ViewTask = TaskData & { milestoneId?: string | null; statusName: string; statusColor: string | null; done: boolean };
 
 interface MilestonesViewProps {
+  currentUserId?: string;
   project: {
     id: string;
     statuses: { id: string; name: string; color?: string | null; tasks: (TaskData & { milestoneId?: string | null })[] }[];
@@ -61,8 +64,29 @@ interface MilestonesViewProps {
  * its tasks are done. The team adds and edits them here and puts tasks in
  * them from the task panel; clients see the same progress, read-only.
  */
-export function MilestonesView({ project }: Readonly<MilestonesViewProps>) {
+export function MilestonesView({ project, currentUserId = '' }: Readonly<MilestonesViewProps>) {
   const { canUse, openUpgrade } = useUpgrade();
+  const milestones = useProjectMilestones();
+  if (!canUse('milestones') && milestones.length > 0) {
+    // A downgraded workspace keeps its milestones visible, to tidy up: delete only.
+    return (
+      <Milestones
+        project={project}
+        currentUserId={currentUserId}
+        cleanupOnly
+        notice={
+          <div className='flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-sm'>
+            <p className='mr-auto text-muted-foreground'>
+              Milestones are part of Pro. You can still delete these, or take tasks out of them.
+            </p>
+            <Button size='sm' variant='outline' onClick={() => openUpgrade('milestones')}>
+              See what Pro adds
+            </Button>
+          </div>
+        }
+      />
+    );
+  }
   if (!canUse('milestones')) {
     return (
       <div className='flex flex-col items-start gap-3 p-8'>
@@ -76,12 +100,20 @@ export function MilestonesView({ project }: Readonly<MilestonesViewProps>) {
       </div>
     );
   }
-  return <Milestones project={project} />;
+  return <Milestones project={project} currentUserId={currentUserId} />;
 }
 
-function Milestones({ project }: Readonly<MilestonesViewProps>) {
+function Milestones({
+  project,
+  currentUserId = '',
+  cleanupOnly = false,
+  notice,
+}: Readonly<MilestonesViewProps & { cleanupOnly?: boolean; notice?: ReactNode }>) {
   const milestones = useProjectMilestones();
   const readOnly = useReadOnly();
+  // The page's task filters narrow each milestone's task list; progress always counts every task.
+  const { filters, active: filtering } = useTaskFilters();
+  const matches = (t: ViewTask) => !filtering || matchesFilters(t, filters, { currentUserId });
   const hidden = usePendingDeletes();
   const [adding, setAdding] = useState(false);
   const today = dayKey(new Date());
@@ -103,7 +135,7 @@ function Milestones({ project }: Readonly<MilestonesViewProps>) {
   const rows = useMemo(() => milestoneProgress(milestones, tasks, today), [milestones, tasks, today]);
   const withoutMilestone = tasks.filter((t) => !t.milestoneId || !milestones.some((m) => m.id === t.milestoneId)).length;
 
-  const addButton = !readOnly && (
+  const addButton = !readOnly && !cleanupOnly && (
     <Button size='sm' onClick={() => setAdding(true)}>
       <Plus />
       Add milestone
@@ -112,6 +144,7 @@ function Milestones({ project }: Readonly<MilestonesViewProps>) {
 
   return (
     <div className='flex flex-1 flex-col gap-4 overflow-y-auto p-4'>
+      {notice}
       {rows.length === 0 ? (
         <EmptyState icon={Flag} title='No milestones yet' className='flex-1' action={addButton}>
           {readOnly
@@ -128,23 +161,41 @@ function Milestones({ project }: Readonly<MilestonesViewProps>) {
           </div>
           <ol className='space-y-3'>
             {rows.map((row) => (
-              <MilestoneCard key={row.milestone.id} row={row} readOnly={readOnly} />
+              <MilestoneCard
+                key={row.milestone.id}
+                row={row}
+                readOnly={readOnly}
+                canEdit={!cleanupOnly}
+                shown={row.tasks.filter(matches)}
+              />
             ))}
           </ol>
           {withoutMilestone > 0 && (
             <p className='text-xs text-muted-foreground'>
               {withoutMilestone === 1 ? '1 task isn’t' : `${withoutMilestone} tasks aren’t`} in a milestone.
-              {!readOnly && ' Open a task to pick one.'}
+              {!readOnly && !cleanupOnly && ' Open a task to pick one.'}
             </p>
           )}
         </>
       )}
-      {!readOnly && <MilestoneDialog projectId={project.id} open={adding} onOpenChange={setAdding} />}
+      {!readOnly && !cleanupOnly && <MilestoneDialog projectId={project.id} open={adding} onOpenChange={setAdding} />}
     </div>
   );
 }
 
-function MilestoneCard({ row, readOnly }: Readonly<{ row: MilestoneProgress<ViewTask>; readOnly: boolean }>) {
+function MilestoneCard({
+  row,
+  readOnly,
+  canEdit,
+  shown,
+}: Readonly<{
+  row: MilestoneProgress<ViewTask>;
+  readOnly: boolean;
+  /** False on a plan without milestones: delete is all that's offered. */
+  canEdit: boolean;
+  /** Its tasks that match the page's filters. */
+  shown: ViewTask[];
+}>) {
   const { milestone, tasks, done, total, complete, late } = row;
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -198,10 +249,12 @@ function MilestoneCard({ row, readOnly }: Readonly<{ row: MilestoneProgress<View
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align='end'>
-              <DropdownMenuItem onSelect={() => setEditing(true)}>
-                <Pencil />
-                Edit
-              </DropdownMenuItem>
+              {canEdit && (
+                <DropdownMenuItem onSelect={() => setEditing(true)}>
+                  <Pencil />
+                  Edit
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem variant='destructive' onSelect={() => setConfirming(true)}>
                 <Trash2 />
                 Delete
@@ -211,9 +264,9 @@ function MilestoneCard({ row, readOnly }: Readonly<{ row: MilestoneProgress<View
         )}
       </div>
 
-      {tasks.length > 0 ? (
+      {shown.length > 0 ? (
         <ul className='border-t'>
-          {tasks.map((t) => (
+          {shown.map((t) => (
             <li key={t.id}>
               <button
                 type='button'
@@ -231,13 +284,15 @@ function MilestoneCard({ row, readOnly }: Readonly<{ row: MilestoneProgress<View
         </ul>
       ) : (
         <p className='border-t px-4 py-2.5 text-xs text-muted-foreground'>
-          No tasks yet.{!readOnly && ' Open a task and pick this milestone.'}
+          {tasks.length > 0
+            ? 'None of its tasks match the filters.'
+            : `No tasks yet.${!readOnly && canEdit ? ' Open a task and pick this milestone.' : ''}`}
         </p>
       )}
 
       {!readOnly && (
         <>
-          <MilestoneDialog milestone={milestone} open={editing} onOpenChange={setEditing} />
+          {canEdit && <MilestoneDialog milestone={milestone} open={editing} onOpenChange={setEditing} />}
           <AlertDialog open={confirming} onOpenChange={setConfirming}>
             <AlertDialogContent>
               <AlertDialogHeader>

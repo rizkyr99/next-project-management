@@ -44,6 +44,7 @@ import { setTaskMilestone } from '@/features/milestones/actions';
 import { useProjectMilestones } from '@/features/milestones/context';
 import { compareMilestones } from '@/features/milestones/progress';
 import { formatDay } from '../../due';
+import { useUpgrade } from '@/features/billing/components/upgrade';
 
 type SheetTask = TaskData & { statusId: string };
 
@@ -237,6 +238,8 @@ function TaskDetailBody({
   const milestones = useProjectMilestones();
   const milestoneOptions = useMemo(() => [...milestones].sort(compareMilestones), [milestones]);
   const currentMilestone = milestones.find((m) => m.id === milestoneId) ?? null;
+  // Without milestones on the plan (a downgrade), a task can only leave the one it's in.
+  const milestonesOn = useUpgrade().canUse('milestones');
 
   const assigneeOptions = useMemo(() => {
     const map = new Map<string, Person>();
@@ -360,7 +363,24 @@ function TaskDetailBody({
           onStartDateChange={(next) => save('startDate', next, () => updateTaskStartDate(task.id, next))}
           onToggleAssignee={toggleAssignee}
           milestoneField={
-            milestones.length === 0 ? undefined : readOnly ? (
+            milestones.length === 0 ? undefined : !milestonesOn ? (
+              currentMilestone ? (
+                <span className='flex items-center gap-2 text-sm'>
+                  {currentMilestone.name}
+                  {!readOnly && (
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      className='h-7 px-2 text-xs text-muted-foreground'
+                      onClick={() =>
+                        void save('milestoneId', null, () => setTaskMilestone({ taskId: task.id, milestoneId: null }))
+                      }>
+                      Remove
+                    </Button>
+                  )}
+                </span>
+              ) : undefined
+            ) : readOnly ? (
               <span className={currentMilestone ? 'text-sm' : 'text-sm text-muted-foreground'}>
                 {currentMilestone?.name ?? 'None'}
               </span>

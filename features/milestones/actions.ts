@@ -68,10 +68,13 @@ export async function updateMilestone(input: z.input<typeof updateMilestoneSchem
     const gated = await planGateProblem(ctx.workspace.id, 'milestones');
     if (gated) return { error: gated };
 
-    await db
+    const updated = await db
       .update(milestone)
       .set({ name, dueDate })
-      .where(and(eq(milestone.id, ctx.milestone.id), eq(milestone.projectId, ctx.project.id)));
+      .where(and(eq(milestone.id, ctx.milestone.id), eq(milestone.projectId, ctx.project.id)))
+      .returning({ id: milestone.id });
+    // Deleted by someone else in the meantime.
+    if (updated.length === 0) return { error: 'That milestone no longer exists.' };
     revalidatePath(projectPath(ctx.workspace.slug, ctx.project.id));
     return { success: true };
   } catch (error) {
@@ -115,10 +118,13 @@ export async function setTaskMilestone(input: z.input<typeof setTaskMilestoneSch
       milestoneName = target.name;
     }
 
-    await db
+    const updated = await db
       .update(task)
       .set({ milestoneId })
-      .where(and(eq(task.id, ctx.task.id), eq(task.projectId, ctx.project.id)));
+      .where(and(eq(task.id, ctx.task.id), eq(task.projectId, ctx.project.id)))
+      .returning({ id: task.id });
+    // Moved to another project (or deleted) since access was checked.
+    if (updated.length === 0) return { error: 'That task was just moved. Open it again and retry.' };
     revalidatePath(projectPath(ctx.workspace.slug, ctx.project.id));
 
     await insertActivity({

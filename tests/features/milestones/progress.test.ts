@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { compareMilestones, milestoneProgress } from '@/features/milestones/progress';
-import { markerLabel, markerState } from '@/features/milestones/components/milestone-markers';
+import { groupMarkers, markerLabel, markerState } from '@/features/milestones/components/milestone-markers';
 
 const m = (id: string, name: string, dueDate: string | null) => ({ id, name, dueDate });
 const t = (id: string, milestoneId: string | null, done = false) => ({ id, milestoneId, done });
@@ -57,5 +57,26 @@ describe('timeline markers', () => {
   it('describes itself for screen readers', () => {
     expect(markerLabel(beta, 'late')).toBe('Milestone Beta, due Feb 11, 2020, 1 of 3 done, late');
     expect(markerLabel({ ...beta, total: 0, done: 0 }, 'open')).toBe('Milestone Beta, due Feb 11, 2020, no tasks');
+  });
+});
+
+describe('groupMarkers', () => {
+  it('puts same-day milestones on one diamond, the most urgent state winning', () => {
+    const groups = groupMarkers(
+      [
+        { id: 'a', name: 'Design', dueDate: '2020-02-11', done: 2, total: 2 },
+        { id: 'b', name: 'Copy', dueDate: '2020-02-11', done: 0, total: 1 },
+        { id: 'c', name: 'Launch', dueDate: '2020-03-01', done: 1, total: 1 },
+      ],
+      '2020-02-12',
+    );
+    expect(groups.map((g) => [g.dueDate, g.list.map((m) => m.id), g.state])).toEqual([
+      ['2020-02-11', ['a', 'b'], 'late'],
+      ['2020-03-01', ['c'], 'complete'],
+    ]);
+    expect(groups[0].labels).toEqual([
+      'Milestone Design, due Feb 11, 2020, 2 of 2 done',
+      'Milestone Copy, due Feb 11, 2020, 0 of 1 done, late',
+    ]);
   });
 });

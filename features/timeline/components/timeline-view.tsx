@@ -15,6 +15,7 @@ import { usePendingDeletes } from '@/features/tasks/pending-deletes';
 import { openTask } from '@/features/tasks/task-link';
 import { setUrlParams, useTaskFilters } from '@/features/tasks/use-task-filters';
 import { cn } from '@/lib/utils';
+import { useUpgrade } from '@/features/billing/components/upgrade';
 import { useProjectMilestones } from '@/features/milestones/context';
 import { MilestoneMarkers, type MilestoneMarker } from '@/features/milestones/components/milestone-markers';
 import { ChartGantt, ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
@@ -118,15 +119,17 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
   const unscheduled = useMemo(() => visible.filter((t) => taskSpan(t) === null), [visible]);
 
   // Dated milestones, with progress over all their tasks (filters don't change it).
+  // Only on plans with milestones (a downgraded workspace keeps them, unseen here).
   const milestones = useProjectMilestones();
+  const milestonesOn = useUpgrade().canUse('milestones');
   const markers = useMemo<MilestoneMarker[]>(
     () =>
-      milestones.flatMap((m) => {
+      (milestonesOn ? milestones : []).flatMap((m) => {
         if (!m.dueDate) return [];
         const mine = allTasks.filter((t) => t.milestoneId === m.id);
         return [{ id: m.id, name: m.name, dueDate: m.dueDate, total: mine.length, done: mine.filter((t) => t.done).length }];
       }),
-    [milestones, allTasks],
+    [milestones, milestonesOn, allTasks],
   );
 
   const window = useMemo(
@@ -143,7 +146,7 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
     [group, scheduled, statusOptions, currentUserId],
   );
 
-  if (allTasks.length === 0) {
+  if (allTasks.length === 0 && markers.length === 0) {
     return (
       <EmptyState icon={ChartGantt} title='No tasks yet' className='flex-1'>
         Add tasks from the Board view and give them start or due dates to map your roadmap.
@@ -151,7 +154,7 @@ export function TimelineView({ project, currentUserId = '' }: Readonly<TimelineV
     );
   }
 
-  if (visible.length === 0) {
+  if (visible.length === 0 && markers.length === 0) {
     return (
       <EmptyState
         icon={ChartGantt}

@@ -43,7 +43,7 @@ export function ProjectViews({ project, commentCountMap, workspaceMembers, curre
     return <TimelineView project={project} currentUserId={currentUserId} />;
   }
   if (view === 'milestones') {
-    return <MilestonesView project={project} />;
+    return <MilestonesView project={project} currentUserId={currentUserId} />;
   }
   if (view === 'table') {
     return <TableView key={dataKey} project={project} workspaceMembers={workspaceMembers} currentUserId={currentUserId} />;

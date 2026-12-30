@@ -80,6 +80,14 @@ test('milestones: add, put tasks in them, progress, filter, timeline, Pro only',
   await expect(page.getByRole('dialog', { name: 'Build' })).toBeVisible();
   await page.keyboard.press('Escape');
 
+  // The page's filters narrow the task lists; progress still counts every task.
+  await page.goto(`${projectUrl}?view=milestones&q=Build`);
+  await expect(design.getByRole('button', { name: /Build/ })).toBeVisible({ timeout: 15000 });
+  await expect(design.getByRole('button', { name: /Wireframes/ })).toHaveCount(0);
+  await expect(design.getByText('1 of 2 done')).toBeVisible();
+  await expect(page.getByRole('listitem', { name: 'Launch' }).getByText('No tasks yet.')).toBeVisible();
+  await page.goto(`${projectUrl}?view=milestones`);
+
   // Rename one.
   await page.getByRole('button', { name: 'Launch actions' }).click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
@@ -99,18 +107,21 @@ test('milestones: add, put tasks in them, progress, filter, timeline, Pro only',
   await expect(page.getByRole('button', { name: 'Open task Build' })).toHaveCount(0);
   await expect(page.getByLabel('Active filters')).toContainText('Milestone:No milestone');
 
+  // Timeline labels leave out the year when it's the current one.
+  const y27 = new Date().getFullYear() === 2027 ? '' : ', 2027';
+
   // On the project timeline: a Milestones row with both diamonds.
   await page.goto(`${projectUrl}?view=timeline&tstart=2027-07-26`);
   const markers = page.getByRole('list', { name: 'Milestones' });
   await expect(markers.getByRole('listitem')).toHaveCount(2, { timeout: 15000 });
-  await expect(markers.getByText('Milestone Design sign-off, due Jul 30, 2027, 1 of 2 done')).toBeAttached();
+  await expect(markers.getByText(`Milestone Design sign-off, due Jul 30${y27}, 1 of 2 done`)).toBeAttached();
 
   // And on the workspace timeline, on the project's row.
   await sql`update task set start_date = '2027-07-26', due_date = ${new Date(Date.UTC(2027, 6, 28, 12))}
     where project_id = ${projectId} and title = 'Build'`;
   await page.goto(`/workspaces/${slug}/timeline?tstart=2027-07-26`);
   const website = page.getByRole('group', { name: 'Website' });
-  await expect(website.getByText('Milestone Go live, due Aug 20, 2027, no tasks')).toBeAttached({ timeout: 15000 });
+  await expect(website.getByText(`Milestone Go live, due Aug 20${y27}, no tasks`)).toBeAttached({ timeout: 15000 });
 
   // Deleting a milestone keeps its tasks.
   await page.goto(`${projectUrl}?view=milestones`);
@@ -123,11 +134,33 @@ test('milestones: add, put tasks in them, progress, filter, timeline, Pro only',
   const [{ n }] = await sql`select count(*)::int as n from task where project_id = ${projectId}`;
   expect(n).toBe(3);
 
-  // On Free, the view is marked Pro and offers the upgrade.
+  // On Free (after a downgrade), existing milestones stay to tidy up: remove or delete only.
+  await sql`update task set milestone_id = (select id from milestone where project_id = ${projectId} and name = 'Go live')
+    where project_id = ${projectId} and title = 'Copy'`;
   await endTrial(slug);
   await page.goto(`${projectUrl}?view=milestones`);
   await expect(views.getByRole('button', { name: 'Milestones Pro' })).toBeVisible({ timeout: 15000 });
-  await expect(page.getByRole('heading', { name: 'Plan the project in phases' })).toBeVisible();
+  await expect(page.getByText('Milestones are part of Pro. You can still delete these')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Go live', level: 3 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add milestone' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Go live actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Edit' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // The task panel offers only Remove.
+  await page.getByRole('listitem', { name: 'Go live' }).getByRole('button', { name: /Copy/ }).click();
+  const copy = page.getByRole('dialog', { name: 'Copy' });
+  await expect(copy.getByRole('combobox', { name: 'Milestone' })).toHaveCount(0);
+  await copy.getByRole('button', { name: 'Remove' }).click();
+  await expect(copy.getByRole('button', { name: 'Remove' })).toHaveCount(0, { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listitem', { name: 'Go live' }).getByText('0 of 0 done')).toBeVisible({ timeout: 15000 });
+
+  // With the last one deleted, the view is the upgrade prompt.
+  await page.getByRole('button', { name: 'Go live actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('heading', { name: 'Plan the project in phases' })).toBeVisible({ timeout: 15000 });
   await page.getByRole('button', { name: 'See what Pro adds' }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Plan in phases with milestones in Pro' })).toBeVisible();
 });

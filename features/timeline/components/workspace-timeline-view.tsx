@@ -99,11 +99,21 @@ function Portfolio({
   // Which projects have scheduled tasks at all, before filters.
   const withTasks = useMemo(() => new Set(tasks.map((t) => t.projectId)), [tasks]);
 
+  const milestonesByProject = useMemo(() => {
+    const map = new Map<string, WorkspaceMilestone[]>();
+    for (const m of milestones) map.set(m.projectId, [...(map.get(m.projectId) ?? []), m]);
+    return map;
+  }, [milestones]);
+  const milestoneDays = useMemo(
+    () => new Map([...milestonesByProject].map(([id, list]) => [id, list.map((m) => m.dueDate)])),
+    [milestonesByProject],
+  );
+
   // With a task filter on, projects without a matching task drop out. Hide
   // done drops projects whose tasks are all done, and finished projects, but
   // keeps an open project that only has a deadline.
   const groups = useMemo(() => {
-    const all = buildPortfolio(shownProjects, visible);
+    const all = buildPortfolio(shownProjects, visible, milestoneDays);
     if (filtering) return all.filter((g) => g.tasks.length > 0);
     if (hideDone) {
       return all.filter(
@@ -111,13 +121,8 @@ function Portfolio({
       );
     }
     return all;
-  }, [shownProjects, visible, filtering, hideDone, withTasks]);
+  }, [shownProjects, visible, milestoneDays, filtering, hideDone, withTasks]);
 
-  const milestonesByProject = useMemo(() => {
-    const map = new Map<string, WorkspaceMilestone[]>();
-    for (const m of milestones) map.set(m.projectId, [...(map.get(m.projectId) ?? []), m]);
-    return map;
-  }, [milestones]);
 
   const window = useMemo(
     () =>
@@ -149,7 +154,7 @@ function Portfolio({
     />
   );
 
-  if (projects.length === 0 || (tasks.length === 0 && projects.every((p) => !p.deadline))) {
+  if (projects.length === 0 || (tasks.length === 0 && milestones.length === 0 && projects.every((p) => !p.deadline))) {
     return (
       <EmptyState icon={ChartGantt} title='Nothing scheduled yet' className='flex-1'>
         Give tasks start or due dates, or set project deadlines, and every project shows up here on one timeline.
