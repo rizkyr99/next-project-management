@@ -9,7 +9,7 @@ test('the landing page is public and prices come from the shared plans', async (
   await expect(page).toHaveURL(/\/$/);
   await expect(page).toHaveTitle('Tide: project management for studios and agencies');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Client work, without the email chains.');
-  await expect(page.getByRole('img', { name: /A Tide board for a spring launch/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /A Tide board for a client website/ })).toBeVisible();
   // How a client job runs, in four steps, with images from the real product.
   const steps = page.getByRole('region', { name: 'How a client job runs in Tide' });
   await expect(steps.getByRole('heading', { level: 3 })).toHaveText([

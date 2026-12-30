@@ -35,9 +35,8 @@ const SOURCES = {
   scripts: ['https://browser.sentry-cdn.com'],
   images: ["'self'", 'blob:', 'data:', 'https://lh3.googleusercontent.com'],
   frames: ["'self'"],
-  // Sentry goes through the same-origin /monitoring tunnel; Speed Insights
-  // through /_vercel. Calls' STUN/TURN traffic isn't covered by CSP. Large
-  // task files go from the browser to Vercel Blob's API with a one-off token.
+  // Sentry goes through the same-origin /monitoring tunnel.
+  // Calls' STUN/TURN traffic isn't covered by CSP. Large task files go from the browser to Vercel Blob's API with a one-off token.
   connect: ["'self'", 'https://vercel.com/api/blob/'],
 };
 

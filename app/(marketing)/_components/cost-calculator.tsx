@@ -54,7 +54,7 @@ export function CostCalculator({ compact = false }: Readonly<{ compact?: boolean
       <div className='flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between'>
         <div className='max-w-md space-y-4'>
           <div className='space-y-1'>
-            <p className='text-xs font-semibold uppercase tracking-wider text-primary'>{t.eyebrow}</p>
+            <p className='text-xs font-semibold uppercase tracking-wider text-primary dark:text-blue-400'>{t.eyebrow}</p>
             <h3 className='font-display text-2xl font-bold tracking-tight'>{t.title}</h3>
             <p className='text-sm text-muted-foreground'>{t.subtitle}</p>
           </div>
@@ -86,7 +86,7 @@ export function CostCalculator({ compact = false }: Readonly<{ compact?: boolean
                   className={cn(
                     'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
                     teamSize === n
-                      ? 'border-primary bg-primary/10 text-primary'
+                      ? 'border-primary bg-primary/10 text-primary dark:text-blue-400'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}>
                   {n} {t.presetSuffix}
@@ -114,7 +114,7 @@ export function CostCalculator({ compact = false }: Readonly<{ compact?: boolean
                 <p className='text-xs text-mist-foreground'>{t.tideSubtitle}</p>
               </div>
               <div className='text-right'>
-                <p className='font-display text-2xl font-bold tabular-nums text-primary sm:text-3xl'>
+                <p className='font-display text-2xl font-bold tabular-nums text-primary dark:text-blue-400 sm:text-3xl'>
                   {fmtMoney(tideMonthly, locale)}
                   <span className='text-sm font-normal text-mist-foreground'>{t.perMonth}</span>
                 </p>

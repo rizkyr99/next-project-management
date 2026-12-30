@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { runCleanup, sendDailyDigests, sendDueSoonReminders, sendTrialNotices } from '@/lib/jobs';
 
 export const dynamic = 'force-dynamic';
-// Plenty for these set-based statements; well under Hobby's function limit.
+// Plenty for these set-based statements.
 export const maxDuration = 60;
 
 function authorized(request: Request) {
@@ -16,8 +16,8 @@ function authorized(request: Request) {
 }
 
 /**
- * Daily job (vercel.json, 08:00 UTC): due-soon reminders, the opt-in email
- * digest, trial notices (E2) and cleanup. Vercel Cron calls it with
+ * Daily job (scripts/cron-daily.mjs, 08:00 UTC): due-soon reminders, the opt-in email
+ * digest, trial notices (E2) and cleanup. The cron service calls it with
  * `Authorization: Bearer $CRON_SECRET`. Each part runs independently, so one
  * failing doesn't skip the others.
  */

@@ -9,10 +9,29 @@ test('public pages and the share image have real metadata', async ({ page, reque
   await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content', 'Tide');
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Project management/);
 
-  // Link-preview crawlers are never logged in: the image must not bounce to /login.
-  const image = await request.get('/opengraph-image', { maxRedirects: 0 });
-  expect(image.status()).toBe(200);
-  expect(image.headers()['content-type']).toContain('image/png');
+  // Each public page is shared under its own name, address and image. Link-preview
+  // crawlers are never logged in: an image must not bounce to /login.
+  for (const [path, title, card] of [
+    ['/', 'Tide: project management for studios and agencies', 'home'],
+    ['/features', 'Features · Tide', 'features'],
+    ['/mcp', 'Tide MCP for AI Agents · Tide', 'mcp'],
+    ['/compare', 'Compare Tide · Tide', 'compare'],
+    ['/pricing', 'Pricing · Tide', 'pricing'],
+    ['/changelog', 'Changelog · Tide', 'changelog'],
+    ['/help', 'Help · Tide', 'help'],
+    ['/privacy', 'Privacy policy · Tide', 'home'],
+    ['/login', 'Tide', 'home'],
+  ] as const) {
+    await page.goto(path);
+    const og = (name: string) => page.locator(`meta[property="og:${name}"]`).getAttribute('content');
+    expect(await og('title')).toBe(title);
+    if (path !== '/login') expect(new URL((await og('url'))!).pathname).toBe(path);
+    const image = new URL((await og('image'))!);
+    expect(image.pathname).toBe(`/og/${card}.jpg`);
+    const res = await request.get(image.pathname, { maxRedirects: 0 });
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('image/jpeg');
+  }
 });
 
 test('workspace and project pages are titled, and foreign slugs leak nothing', async ({ browser }) => {

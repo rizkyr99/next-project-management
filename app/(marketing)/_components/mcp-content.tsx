@@ -16,7 +16,7 @@ export function McpContent() {
     <>
       <section className='mx-auto max-w-6xl px-4 pb-16 pt-14 sm:px-6 sm:pb-24 sm:pt-20'>
         <span className='inline-flex items-center gap-1.5 rounded-full border bg-muted/60 px-3 py-1 text-xs font-medium text-foreground'>
-          <Bot className='size-3.5 text-primary' aria-hidden />
+          <Bot className='size-3.5 text-primary dark:text-blue-400' aria-hidden />
           {t.badge}
         </span>
         <h1 className='font-display mt-4 max-w-[18ch] text-4xl font-bold tracking-[-0.035em] sm:text-6xl'>
@@ -44,13 +44,13 @@ export function McpContent() {
       <section className='border-t bg-mist py-20 sm:py-24'>
         <div className='mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_1.15fr]'>
           <div className='space-y-4'>
-            <p className='text-xs font-semibold uppercase tracking-wider text-primary'>{t.setupEyebrow}</p>
+            <p className='text-xs font-semibold uppercase tracking-wider text-primary dark:text-blue-400'>{t.setupEyebrow}</p>
             <h2 className='font-display text-3xl font-bold tracking-[-0.03em] sm:text-4xl'>{t.setupTitle}</h2>
             <p className='leading-relaxed text-mist-foreground'>{t.setupBody}</p>
             <ul className='space-y-2 pt-2 text-sm text-mist-foreground'>
               {t.setupBullets.map((b) => (
                 <li key={b} className='flex items-center gap-2'>
-                  <CheckCircle2 className='size-4 shrink-0 text-primary' aria-hidden />
+                  <CheckCircle2 className='size-4 shrink-0 text-primary dark:text-blue-400' aria-hidden />
                   {b}
                 </li>
               ))}
@@ -62,7 +62,12 @@ export function McpContent() {
               <Terminal className='size-3.5' aria-hidden />
               <span>{t.configHeader}</span>
             </div>
-            <pre className='overflow-x-auto p-5 font-mono text-xs leading-relaxed text-zinc-200 sm:text-sm'>
+            <pre
+              // Focusable, so the keyboard can scroll it sideways.
+              tabIndex={0}
+              role='region'
+              aria-label={t.configHeader}
+              className='overflow-x-auto p-5 font-mono text-xs leading-relaxed text-zinc-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-300 sm:text-sm'>
               <code>{`# Gemini CLI
 gemini mcp add --scope user --transport http tide https://your-tide-domain/api/mcp
 
@@ -82,7 +87,7 @@ gemini mcp add --scope user --transport http tide https://your-tide-domain/api/m
       <section className='border-t py-20 sm:py-24'>
         <div className='mx-auto max-w-6xl px-4 sm:px-6'>
           <div className='max-w-2xl space-y-3'>
-            <p className='text-xs font-semibold uppercase tracking-wider text-primary'>{t.workflowsEyebrow}</p>
+            <p className='text-xs font-semibold uppercase tracking-wider text-primary dark:text-blue-400'>{t.workflowsEyebrow}</p>
             <h2 className='font-display text-3xl font-bold tracking-[-0.03em] sm:text-4xl'>{t.workflowsTitle}</h2>
           </div>
           <div className='mt-10 grid gap-6 md:grid-cols-2'>
@@ -103,7 +108,7 @@ gemini mcp add --scope user --transport http tide https://your-tide-domain/api/m
 
       <section className='border-t bg-mist py-20 sm:py-24'>
         <div className='mx-auto max-w-6xl px-4 sm:px-6'>
-          <div className='flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary'>
+          <div className='flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary dark:text-blue-400'>
             <Layers className='size-4' aria-hidden />
             <span>{t.toolsEyebrow}</span>
           </div>
@@ -124,7 +129,7 @@ gemini mcp add --scope user --transport http tide https://your-tide-domain/api/m
       <section className='border-t py-20 sm:py-24'>
         <div className='mx-auto max-w-6xl px-4 sm:px-6'>
           <div className='max-w-2xl space-y-3'>
-            <p className='text-xs font-semibold uppercase tracking-wider text-primary'>{t.securityEyebrow}</p>
+            <p className='text-xs font-semibold uppercase tracking-wider text-primary dark:text-blue-400'>{t.securityEyebrow}</p>
             <h2 className='font-display text-3xl font-bold tracking-[-0.03em] sm:text-4xl'>{t.securityTitle}</h2>
           </div>
           <ul className='mt-10 grid gap-8 sm:grid-cols-2'>
@@ -132,7 +137,7 @@ gemini mcp add --scope user --transport http tide https://your-tide-domain/api/m
               const Icon = SECURITY_ICONS[i];
               return (
                 <li key={pt.title} className='flex gap-4'>
-                  <Icon className='mt-0.5 size-5 shrink-0 text-primary' aria-hidden />
+                  <Icon className='mt-0.5 size-5 shrink-0 text-primary dark:text-blue-400' aria-hidden />
                   <div className='space-y-1'>
                     <h3 className='font-semibold'>{pt.title}</h3>
                     <p className='text-sm leading-relaxed text-muted-foreground'>{pt.body}</p>
