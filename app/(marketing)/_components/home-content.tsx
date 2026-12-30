@@ -6,7 +6,8 @@ import { MARKETING_COPY } from '@/lib/i18n/marketing';
 import { STUDIO_URL } from '@/lib/site';
 import clientApproval from '@/public/marketing/client-approval.webp';
 import clientBoard from '@/public/marketing/client-board.webp';
-import overview from '@/public/marketing/overview.webp';
+import milestones from '@/public/marketing/milestones.webp';
+import workspaceTimeline from '@/public/marketing/workspace-timeline.webp';
 import { ArrowRight, Bot, ChartGantt, CopyPlus, Hash, Link2, Mail, MessageSquareLock } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -15,10 +16,12 @@ import { CostCalculator } from './cost-calculator';
 import { PricingTable } from './pricing-table';
 
 const FEATURE_ICONS = [MessageSquareLock, ChartGantt, Hash, CopyPlus, Link2, Mail];
-const MOMENT_IMAGES = [
-  { image: clientBoard, reverse: false, imageClass: undefined },
-  { image: clientApproval, reverse: true, imageClass: 'max-w-[560px]' },
-  { image: overview, reverse: false, imageClass: undefined },
+const STEP_IMAGES = [
+  { image: milestones },
+  { image: clientBoard },
+  { image: clientApproval, imageClass: 'max-w-[560px]' },
+  // The one step about breadth: the whole roadmap, at full width.
+  { image: workspaceTimeline, wide: true },
 ];
 
 export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
@@ -30,7 +33,7 @@ export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
       {/* Hero */}
       <section aria-labelledby='hero-title' className='relative overflow-hidden'>
         <div className='mx-auto max-w-6xl px-4 pt-12 sm:px-6 sm:pt-20'>
-          <div className='mb-5 inline-flex flex-wrap items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground'>
+          <div className='mb-5 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border bg-card px-3 py-1.5 sm:rounded-full sm:py-1 text-xs text-muted-foreground'>
             <span className='font-medium text-primary'>{t.newBadge}</span>
             <span>{t.newBanner}</span>
             <Link href='/changelog' className='font-medium text-foreground hover:underline'>
@@ -64,22 +67,22 @@ export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
         </div>
       </section>
 
-      {/* Three client moments */}
-      <div className='bg-mist pb-20 pt-16 sm:pb-28 sm:pt-24'>
-        <div className='mx-auto max-w-6xl space-y-20 px-4 sm:space-y-28 sm:px-6'>
-          {t.moments.map((m, i) => (
-            <Moment
-              key={m.title}
-              title={m.title}
-              body={m.body}
-              alt={m.alt}
-              image={MOMENT_IMAGES[i].image}
-              reverse={MOMENT_IMAGES[i].reverse}
-              imageClass={MOMENT_IMAGES[i].imageClass}
-            />
-          ))}
+      {/* How a client job runs, step by step */}
+      <section aria-labelledby='story-title' className='bg-mist pb-20 pt-16 sm:pb-28 sm:pt-24'>
+        <div className='mx-auto max-w-6xl px-4 sm:px-6'>
+          <div className='max-w-2xl'>
+            <h2 id='story-title' className='font-display text-3xl font-bold tracking-[-0.03em] text-balance sm:text-4xl'>
+              {t.storyHeading}
+            </h2>
+            <p className='mt-4 text-lg leading-relaxed text-mist-foreground'>{t.storyIntro}</p>
+          </div>
+          <ol className='mt-16 space-y-20 sm:mt-20 sm:space-y-28'>
+            {t.moments.map((m, i) => (
+              <Step key={m.title} number={i + 1} {...m} {...STEP_IMAGES[i]} />
+            ))}
+          </ol>
         </div>
-      </div>
+      </section>
 
       {/* Features */}
       <section aria-labelledby='features-title' className='mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28'>
@@ -206,39 +209,62 @@ export function HomeContent({ hero }: Readonly<{ hero: ReactNode }>) {
   );
 }
 
-function Moment({
+function Step({
+  number,
+  step,
   title,
   body,
+  plans,
   image,
   alt,
-  reverse,
   imageClass,
+  wide,
 }: Readonly<{
+  number: number;
+  step: string;
   title: string;
   body: string[];
-  image: typeof overview;
+  plans: string;
+  image: typeof milestones;
   alt: string;
-  reverse?: boolean;
   imageClass?: string;
+  wide?: boolean;
 }>) {
+  // Sides alternate, so the eye zigzags down the steps.
+  const reverse = !wide && number % 2 === 0;
   return (
-    <section className='grid items-center gap-10 md:grid-cols-[2fr_3fr] md:gap-16'>
+    <li className={
+        wide
+          ? 'space-y-10'
+          : `grid items-center gap-10 md:gap-16 ${reverse ? 'md:grid-cols-[3fr_2fr]' : 'md:grid-cols-[2fr_3fr]'}`
+      }>
       <div className={reverse ? 'md:order-2' : ''}>
-        <h2 className='font-display text-2xl font-bold tracking-[-0.025em] sm:text-3xl'>{title}</h2>
-        {body.map((p) => (
-          <p key={p} className='mt-4 max-w-[48ch] leading-relaxed text-mist-foreground'>
-            {p}
-          </p>
-        ))}
+        <p className='flex items-center gap-2.5 text-sm font-semibold'>
+          <span
+            aria-hidden
+            className='flex size-6 items-center justify-center rounded-full bg-primary text-xs tabular-nums text-primary-foreground'>
+            {number}
+          </span>
+          {step}
+        </p>
+        <h3 className='mt-3 font-display text-2xl font-bold tracking-[-0.025em] text-balance sm:text-3xl'>{title}</h3>
+        <div className={wide ? 'md:grid md:grid-cols-2 md:gap-12' : undefined}>
+          {body.map((p) => (
+            <p key={p} className='mt-4 max-w-[48ch] leading-relaxed text-mist-foreground'>
+              {p}
+            </p>
+          ))}
+        </div>
+        <p className='mt-4 text-sm font-medium text-mist-foreground'>{plans}</p>
       </div>
-      <div className={`flex ${reverse ? 'md:order-1 md:justify-start' : 'md:justify-end'}`}>
+      <div className={reverse ? 'md:order-1' : ''}>
         <Image
           src={image}
           alt={alt}
-          sizes='(min-width: 768px) 60vw, 100vw'
+          sizes={wide ? '(min-width: 1152px) 1104px, 100vw' : '(min-width: 768px) 60vw, 100vw'}
           className={`h-auto w-full rounded-xl border bg-card shadow-[0_18px_44px_-22px_rgb(30_40_110/0.35)] ${imageClass ?? ''}`}
         />
       </div>
-    </section>
+    </li>
   );
 }
