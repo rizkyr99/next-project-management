@@ -682,7 +682,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           tag: 'AI & Integrations',
           title: 'Built-in OAuth 2.1 Remote MCP server',
           summary:
-            'Connect Claude, Gemini, Cursor or Antigravity directly to Tide over Streamable HTTP (/api/mcp) with standard OAuth 2.1 login and 24 scoped project management tools.',
+            'Connect Claude, Gemini, Cursor or Antigravity directly to Tide over Streamable HTTP (/api/mcp) with standard OAuth 2.1 login and 23 scoped project management tools.',
           highlights: [
             'Zero static API keys: standard browser OAuth login with PKCE and consent',
             'Bulk import entire sprint plans, update statuses, post comments and toggle checklists',
@@ -1212,7 +1212,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           tag: 'AI & Integrasi',
           title: 'Server MCP Remote OAuth 2.1 bawaan',
           summary:
-            'Hubungkan Claude, Gemini, Cursor, atau Antigravity langsung ke Tide melalui Streamable HTTP (/api/mcp) dengan login OAuth 2.1 standar dan 24 tool manajemen proyek.',
+            'Hubungkan Claude, Gemini, Cursor, atau Antigravity langsung ke Tide melalui Streamable HTTP (/api/mcp) dengan login OAuth 2.1 standar dan 23 tool manajemen proyek.',
           highlights: [
             'Tanpa API key statis: login browser OAuth standar dengan PKCE dan layar izin',
             'Impor massal rencana sprint, ubah status, kirim komentar, dan centang checklist',
