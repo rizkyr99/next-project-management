@@ -76,6 +76,12 @@ test('keyboard shortcuts and ⌘K actions', async ({ page }) => {
   await page.keyboard.press('b');
   await expect(page).toHaveURL(new RegExp(`/workspaces/keys-${s}/settings\\?tab=billing$`), { timeout: 15000 });
   await expect(page.getByRole('tab', { name: 'Billing' })).toHaveAttribute('aria-selected', 'true');
+  // Again after clicking another tab: back to Billing.
+  await page.getByRole('tab', { name: 'General' }).click();
+  await expect(page.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('g');
+  await page.keyboard.press('b');
+  await expect(page.getByRole('tab', { name: 'Billing' })).toHaveAttribute('aria-selected', 'true', { timeout: 15000 });
   // One workspace: no link to the list of plans.
   await expect(page.getByRole('link', { name: /all your workspaces/ })).toHaveCount(0);
 

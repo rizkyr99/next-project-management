@@ -27,12 +27,12 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SettingsTabs } from '@/features/workspaces/components/settings-tabs';
+import { settingsTab } from '@/features/workspaces/settings-tab';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: 'Settings' };
-
-const TABS = ['general', 'members', 'labels', 'templates', 'billing', 'danger'] as const;
 
 export default async function WorkspaceSettingsPage({
   params,
@@ -42,8 +42,6 @@ export default async function WorkspaceSettingsPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const [{ workspaceSlug }, { tab }] = await Promise.all([params, searchParams]);
-  // ?tab=members lets links (e.g. the onboarding checklist) open a tab directly.
-  const initialTab = TABS.find((t) => t === tab) ?? 'general';
   const session = await auth.api.getSession({
     headers: await headers(),
   });
@@ -75,6 +73,10 @@ export default async function WorkspaceSettingsPage({
     redirect('/create-workspace');
   }
 
+  const canManage = membership.role === 'owner' || membership.role === 'admin';
+  // Members and guests have no Billing tab: show them the plans of the workspaces they're on.
+  if (settingsTab(tab) === 'billing' && !canManage) redirect('/settings/billing');
+
   // Guests (clients) see nothing of the workspace's people or setup, only
   // the way out. The member list would show other clients' names and emails.
   if (membership.role === 'guest') {
@@ -102,10 +104,6 @@ export default async function WorkspaceSettingsPage({
       </div>
     );
   }
-
-  const canManage = membership.role === 'owner' || membership.role === 'admin';
-  // Members have no Billing tab: show them the plans of the workspaces they're on.
-  if (initialTab === 'billing' && !canManage) redirect('/settings/billing');
 
   // Active projects (to share with guests) and what each guest can see.
   const [activeProjects, guestShares] = await Promise.all([
@@ -201,10 +199,16 @@ export default async function WorkspaceSettingsPage({
             </span>
             .
           </p>
+          {!canManage && (
+            <Link
+              href='/settings/billing'
+              className='mt-2 inline-block text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground'>
+              See your workspaces&apos; plans
+            </Link>
+          )}
         </div>
 
-        {/* Keyed so a link to another tab works while this page is open. */}
-        <Tabs key={initialTab} defaultValue={initialTab}>
+        <SettingsTabs>
           <TabsList>
             <TabsTrigger value='general'>General</TabsTrigger>
             <TabsTrigger value='members'>
@@ -482,7 +486,7 @@ export default async function WorkspaceSettingsPage({
               </Card>
             )}
           </TabsContent>
-        </Tabs>
+        </SettingsTabs>
       </div>
     </div>
   );
