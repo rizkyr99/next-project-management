@@ -37,6 +37,39 @@ test.describe('Workspace creation', () => {
     await expect(page).toHaveURL(new RegExp(`/workspaces/${slug}`), { timeout: 10000 });
   });
 
+  test('fills the URL in from the name, and finds a free one when it is taken', async ({ page }) => {
+    await registerAndLogin(page, `ws-auto+${Date.now()}@example.com`);
+    const stamp = Date.now();
+    const url = page.getByLabel('Workspace URL');
+
+    await page.goto('/create-workspace');
+    await page.getByLabel('Workspace Name').fill(`Café Studio ${stamp}`);
+    await expect(url).toHaveValue(`cafe-studio-${stamp}`);
+    // A URL you typed stays when the name changes; clearing it follows the name again.
+    await url.fill('my-own');
+    await page.getByLabel('Workspace Name').fill(`Studio ${stamp}`);
+    await expect(url).toHaveValue('my-own');
+    await url.fill('');
+    await page.getByLabel('Workspace Name').fill(`Cafe Studio ${stamp}`);
+    await expect(url).toHaveValue(`cafe-studio-${stamp}`);
+    await page.getByRole('button', { name: /create workspace/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/workspaces/cafe-studio-${stamp}$`), { timeout: 15000 });
+
+    // Same name again: a similar URL, no error to solve.
+    await page.goto('/create-workspace');
+    await page.getByLabel('Workspace Name').fill(`Cafe Studio ${stamp}`);
+    await page.getByRole('button', { name: /create workspace/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/workspaces/cafe-studio-${stamp}-2$`), { timeout: 15000 });
+
+    // Typed by hand and taken: say so on the field.
+    await page.goto('/create-workspace');
+    await page.getByLabel('Workspace Name').fill('Another');
+    await url.fill(`cafe-studio-${stamp}`);
+    await page.getByRole('button', { name: /create workspace/i }).click();
+    await expect(page.getByText('That workspace URL is already taken')).toBeVisible();
+    await expect(url).toBeFocused();
+  });
+
   test('unauthenticated user is redirected to login', async ({ page }) => {
     await page.goto('/create-workspace');
     await expect(page).toHaveURL(/\/login/);

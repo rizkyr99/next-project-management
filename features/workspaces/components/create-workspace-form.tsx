@@ -4,13 +4,16 @@ import { Button } from '@/components/ui/button';
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { workspaceUrlFromName } from '@/lib/workspace-url';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import z from 'zod';
 import { createWorkspace } from '../actions';
@@ -26,6 +29,8 @@ interface CreateWorkspaceFormProps {
 
 export function CreateWorkspaceForm({ onSuccess }: CreateWorkspaceFormProps) {
   const router = useRouter();
+  // The URL follows the name until someone types their own; clearing it goes back to following.
+  const [urlFromName, setUrlFromName] = useState(true);
   const form = useForm<z.infer<typeof workspaceFormSchema>>({
     resolver: zodResolver(workspaceFormSchema),
     defaultValues: {
@@ -36,8 +41,12 @@ export function CreateWorkspaceForm({ onSuccess }: CreateWorkspaceFormProps) {
   });
 
   const onSubmit = async (values: z.infer<typeof workspaceFormSchema>) => {
-    const result = await createWorkspace(values);
+    const result = await createWorkspace({ ...values, urlFromName });
     if ('error' in result && result.error !== undefined) {
+      if ('field' in result && result.field) {
+        form.setError(result.field, { message: result.error }, { shouldFocus: true });
+        return;
+      }
       toast.error(result.error, { position: 'top-center' });
       return;
     }
@@ -55,7 +64,18 @@ export function CreateWorkspaceForm({ onSuccess }: CreateWorkspaceFormProps) {
             <FormItem>
               <FormLabel>Workspace Name</FormLabel>
               <FormControl>
-                <Input placeholder='e.g. Tide Corp Design' {...field} />
+                <Input
+                  placeholder='e.g. Tide Corp Design'
+                  {...field}
+                  onChange={(e) => {
+                    field.onChange(e);
+                    if (urlFromName) {
+                      form.setValue('url', workspaceUrlFromName(e.target.value), {
+                        shouldValidate: form.formState.isSubmitted,
+                      });
+                    }
+                  }}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -68,8 +88,20 @@ export function CreateWorkspaceForm({ onSuccess }: CreateWorkspaceFormProps) {
             <FormItem>
               <FormLabel>Workspace URL</FormLabel>
               <FormControl>
-                <Input placeholder='e.g. tide-corp-design' {...field} />
+                <Input
+                  placeholder='e.g. tide-corp-design'
+                  autoCapitalize='none'
+                  spellCheck={false}
+                  {...field}
+                  onChange={(e) => {
+                    field.onChange(e);
+                    setUrlFromName(e.target.value === '');
+                  }}
+                />
               </FormControl>
+              <FormDescription>
+                Filled in from the name. You can edit it now, but not after the workspace is created.
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}
@@ -94,8 +126,10 @@ export function CreateWorkspaceForm({ onSuccess }: CreateWorkspaceFormProps) {
         />
         <Separator className='mt-8' />
         <div className='flex justify-between'>
-          <Button variant='ghost'>Back</Button>
-          <Button type='submit'>Create Workspace</Button>
+          <Button type='button' variant='ghost' onClick={() => router.back()}>
+            Back
+          </Button>
+          <Button type='submit' disabled={form.formState.isSubmitting}>Create Workspace</Button>
         </div>
       </form>
     </Form>
