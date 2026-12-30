@@ -918,14 +918,64 @@ describe('milestones', () => {
     mockSelect
       .mockReturnValueOnce(chain([validUser]))
       .mockReturnValueOnce(chain([projectRow()]))
-      .mockReturnValueOnce(chain([{ n: 2 }]));
-    const values = vi.fn(() => chain([{ id: M, name: 'Beta', dueDate: '2027-02-11' }]));
+      .mockReturnValueOnce(chain([{ total: 2 }]))
+      .mockReturnValue(chain([])); // the lock and the in-batch check
+    const values = vi.fn(() => chain([]));
     mockInsert.mockReturnValue({ values });
+    mockBatch.mockResolvedValueOnce([[], [], [{ id: M, name: 'Beta', dueDate: '2027-02-11' }]]);
     const result = await callTool('manage_milestones', { action: 'create', projectId: P, name: 'Beta', dueDate: '2027-02-11' });
     expect(result.isError).toBe(false);
     expect(result.json()).toEqual({ milestone: { id: M, name: 'Beta', dueDate: '2027-02-11' } });
     expect(values).toHaveBeenCalledWith({ projectId: P, name: 'Beta', dueDate: '2027-02-11' });
     expect(mockPlanGate).toHaveBeenCalledWith('ws-1', 'milestones');
+    // Lock the project, check the cap, insert: one transaction.
+    expect(mockBatch.mock.calls[0][0]).toHaveLength(3);
+  });
+
+  it('manage_milestones create keeps the cap when another create wins the race', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ total: 49 }]))
+      .mockReturnValue(chain([]));
+    mockInsert.mockReturnValue({ values: () => chain([]) });
+    mockBatch.mockRejectedValueOnce(Object.assign(new Error('division by zero'), { code: '22012' }));
+    const result = await callTool('manage_milestones', { action: 'create', projectId: P, name: 'Beta' });
+    expect(result.text).toBe('A project can have up to 50 milestones.');
+  });
+
+  it('manage_milestones create stops at the cap before writing', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(chain([{ total: 50 }]));
+    const result = await callTool('manage_milestones', { action: 'create', projectId: P, name: 'Beta' });
+    expect(result.text).toBe('A project can have up to 50 milestones.');
+    expect(mockBatch).not.toHaveBeenCalled();
+  });
+
+  it('bulk_update_tasks logs each task whose milestone changed', async () => {
+    mockSelect
+      .mockReturnValueOnce(chain([validUser]))
+      .mockReturnValueOnce(chain([projectRow()]))
+      .mockReturnValueOnce(
+        chain([
+          { id: 't-1', number: 1, title: 'A', statusId: 's', startDate: null, milestoneId: null },
+          { id: 't-2', number: 2, title: 'B', statusId: 's', startDate: null, milestoneId: M },
+        ]),
+      )
+      .mockReturnValueOnce(chain([{ id: M }])) // the milestone belongs to the project
+      .mockReturnValueOnce(chain([])) // lock
+      .mockReturnValueOnce(chain([])) // in-batch check
+      .mockReturnValueOnce(chain([{ name: 'Beta' }]));
+    mockBatch.mockResolvedValueOnce([]);
+    const values = vi.fn(() => chain([]));
+    mockInsert.mockReturnValue({ values });
+    const result = await callTool('bulk_update_tasks', { projectId: P, identifiers: ['NP-1', 'NP-2'], milestoneId: M });
+    expect(result.isError).toBe(false);
+    expect(values).toHaveBeenCalledWith([
+      expect.objectContaining({ taskId: 't-1', action: 'task.milestone_changed', metadata: { taskTitle: 'A', milestoneName: 'Beta' } }),
+    ]);
   });
 
   it('manage_milestones create is part of Pro', async () => {
@@ -1036,6 +1086,7 @@ describe('milestones', () => {
     const fk = Object.assign(new Error('violates foreign key'), { code: '23503' });
     mockUpdate.mockReturnValue({ set: () => ({ where: () => ({ returning: () => Promise.reject(fk) }) }) });
     const result = await callTool('update_task', { taskId: T, milestoneId: M });
-    expect(result.text).toBe('Something this refers to was just deleted. Look it up again and retry.');
+    expect(result.text).toContain('Something this refers to (a milestone, label or column) was just deleted.');
+    expect(result.text).toContain('check the current state');
   });
 });

@@ -3,7 +3,7 @@ import { chain } from '../../helpers/db-mock';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 
-const db = vi.hoisted(() => ({ select: vi.fn(), insert: vi.fn(), update: vi.fn(), delete: vi.fn() }));
+const db = vi.hoisted(() => ({ select: vi.fn(), insert: vi.fn(), update: vi.fn(), delete: vi.fn(), batch: vi.fn() }));
 vi.mock('@/db/drizzle', () => ({ db }));
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: vi.fn() } } }));
 vi.mock('@/lib/subscription', () => ({ planGateProblem: vi.fn(async () => null) }));
@@ -58,12 +58,23 @@ beforeEach(() => {
 
 describe('createMilestone', () => {
   it('adds a trimmed milestone to the project', async () => {
-    db.select.mockReturnValueOnce(chain([{ total: 2 }]));
-    const values = vi.fn(() => chain([{ id: M1, name: 'Beta', dueDate: '2027-02-11' }]));
+    db.select.mockReturnValueOnce(chain([{ total: 2 }])).mockReturnValue(chain([]));
+    const values = vi.fn(() => chain([]));
     db.insert.mockReturnValue({ values });
+    db.batch.mockResolvedValueOnce([[], [], [{ id: M1, name: 'Beta', dueDate: '2027-02-11' }]]);
     const res = await createMilestone({ projectId: PROJECT, name: '  Beta ', dueDate: '2027-02-11' });
     expect(res).toEqual({ milestone: { id: M1, name: 'Beta', dueDate: '2027-02-11' } });
     expect(values).toHaveBeenCalledWith({ projectId: PROJECT, name: 'Beta', dueDate: '2027-02-11' });
+    // Lock the project, check the cap, insert: one transaction.
+    expect(db.batch.mock.calls[0][0]).toHaveLength(3);
+  });
+
+  it('keeps the cap when another create wins the race', async () => {
+    db.select.mockReturnValueOnce(chain([{ total: 49 }])).mockReturnValue(chain([]));
+    db.insert.mockReturnValue({ values: () => chain([]) });
+    db.batch.mockRejectedValueOnce(Object.assign(new Error('division by zero'), { code: '22012' }));
+    const res = await createMilestone({ projectId: PROJECT, name: 'Beta', dueDate: null });
+    expect(res).toEqual({ error: 'A project can have up to 50 milestones.' });
   });
 
   it('is part of Pro', async () => {
