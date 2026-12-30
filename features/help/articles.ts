@@ -239,7 +239,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       {
         heading: 'What agents can do',
         paragraphs: [
-          'Agents can read and filter tasks by status, priority, assignee, label or text, reference tasks by human-readable IDs (like NP-4), bulk-create full sprint plans, post implementation notes as comments, and toggle checklist items as work ships.',
+          'Agents can read and filter tasks by status, priority, assignee, label, milestone or text, reference tasks by human-readable IDs (like NP-4), bulk-create full project plans, group tasks into milestones, post implementation notes as comments, and toggle checklist items as work ships.',
         ],
       },
     ],
@@ -423,7 +423,7 @@ const HELP_ARTICLES_ID: HelpArticle[] = [
       {
         heading: 'Yang bisa dilakukan agen AI',
         paragraphs: [
-          'Agen dapat menyaring tugas menurut status, prioritas, PIC, label, atau teks, merujuk tugas lewat kode ID (seperti NP-4), mengimpor rencana sprint sekaligus, menulis catatan implementasi di komentar, dan mencentang item checklist saat fitur selesai.',
+          'Agen dapat menyaring tugas menurut status, prioritas, PIC, label, milestone, atau teks, merujuk tugas lewat kode ID (seperti NP-4), mengimpor rencana proyek sekaligus, mengelompokkan tugas ke milestone, menulis catatan implementasi di komentar, dan mencentang item checklist saat fitur selesai.',
         ],
       },
     ],
