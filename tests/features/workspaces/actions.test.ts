@@ -97,7 +97,22 @@ describe('createWorkspace', () => {
 
     const result = await createWorkspace({ name: 'My WS', url: 'taken' });
 
-    expect(result).toEqual({ error: 'That workspace URL is already taken' });
+    expect(result).toEqual({ error: 'That workspace URL is already taken', field: 'url' });
+    // A URL someone typed is never swapped for another one.
+    expect(mockBatch).toHaveBeenCalledOnce();
+  });
+
+  it('uses a similar URL when one made from the name is taken', async () => {
+    allowCreate();
+    mockInsert.mockImplementation(() => ({ values: () => ({}) }));
+    mockBatch
+      .mockRejectedValueOnce(Object.assign(new Error('Failed query'), { cause: { code: '23505' } }))
+      .mockResolvedValue([]);
+
+    const result = await createWorkspace({ name: 'My WS', url: 'my-ws', urlFromName: true });
+
+    expect(result).toEqual({ slug: 'my-ws-2' });
+    expect(mockBatch).toHaveBeenCalledTimes(2);
   });
 
   it('returns a generic error for other database failures', async () => {

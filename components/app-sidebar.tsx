@@ -14,7 +14,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { WorkspaceSwitcher } from './workspace-switcher';
-import { Activity, Archive, ChartGantt, CheckSquare, CreditCard, Home, List, Settings, Star, Users } from 'lucide-react';
+import { Activity, Archive, ChartGantt, CheckSquare, Home, List, Settings, Star, Users } from 'lucide-react';
 import type { ProjectStatus } from '@/features/projects/details';
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
@@ -89,11 +89,6 @@ export function AppSidebar({ workspaces, projects }: AppSidebarProps) {
       title: 'Settings',
       url: `/workspaces/${workspaceSlug}/settings`,
       icon: Settings,
-    },
-    {
-      title: 'Billing',
-      url: `/settings/billing`,
-      icon: CreditCard,
     },
   ];
   const items = isGuest ? allItems.filter((item) => item.title === 'Home') : allItems;

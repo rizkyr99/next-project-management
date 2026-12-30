@@ -15,8 +15,9 @@ import { isPolarCustomerId } from '@/lib/polar';
 import { getWorkspacePlanState, getWorkspaceSubscription } from '@/lib/subscription';
 import { WorkspaceBilling } from '@/features/billing/components/workspace-billing';
 import { auth } from '@/lib/auth';
-import { and, asc, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import {
   Card,
@@ -26,12 +27,12 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SettingsTabs } from '@/features/workspaces/components/settings-tabs';
+import { settingsTab } from '@/features/workspaces/settings-tab';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: 'Settings' };
-
-const TABS = ['general', 'members', 'labels', 'templates', 'billing', 'danger'] as const;
 
 export default async function WorkspaceSettingsPage({
   params,
@@ -41,8 +42,6 @@ export default async function WorkspaceSettingsPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const [{ workspaceSlug }, { tab }] = await Promise.all([params, searchParams]);
-  // ?tab=members lets links (e.g. the onboarding checklist) open a tab directly.
-  const initialTab = TABS.find((t) => t === tab) ?? 'general';
   const session = await auth.api.getSession({
     headers: await headers(),
   });
@@ -74,6 +73,10 @@ export default async function WorkspaceSettingsPage({
     redirect('/create-workspace');
   }
 
+  const canManage = membership.role === 'owner' || membership.role === 'admin';
+  // Members and guests have no Billing tab: show them the plans of the workspaces they're on.
+  if (settingsTab(tab) === 'billing' && !canManage) redirect('/settings/billing');
+
   // Guests (clients) see nothing of the workspace's people or setup, only
   // the way out. The member list would show other clients' names and emails.
   if (membership.role === 'guest') {
@@ -101,8 +104,6 @@ export default async function WorkspaceSettingsPage({
       </div>
     );
   }
-
-  const canManage = membership.role === 'owner' || membership.role === 'admin';
 
   // Active projects (to share with guests) and what each guest can see.
   const [activeProjects, guestShares] = await Promise.all([
@@ -146,9 +147,14 @@ export default async function WorkspaceSettingsPage({
     .groupBy(label.id)
     .orderBy(asc(label.name));
 
-  const [storage, sub] = await Promise.all([
+  const [storage, sub, [teamWorkspaces]] = await Promise.all([
     workspaceStorage(membership.workspaceId),
     getWorkspaceSubscription(membership.workspaceId),
+    // Same set as /settings/billing lists.
+    db
+      .select({ total: count() })
+      .from(member)
+      .where(and(eq(member.userId, session.user.id), ne(member.role, 'guest'))),
   ]);
   const planState = await getWorkspacePlanState(membership.workspaceId);
   const teamMembers = members.filter((m) => m.role !== 'guest').length;
@@ -193,9 +199,16 @@ export default async function WorkspaceSettingsPage({
             </span>
             .
           </p>
+          {!canManage && (
+            <Link
+              href='/settings/billing'
+              className='mt-2 inline-block text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground'>
+              See your workspaces&apos; plans
+            </Link>
+          )}
         </div>
 
-        <Tabs defaultValue={initialTab}>
+        <SettingsTabs>
           <TabsList>
             <TabsTrigger value='general'>General</TabsTrigger>
             <TabsTrigger value='members'>
@@ -336,6 +349,13 @@ export default async function WorkspaceSettingsPage({
                 hasBillingAccount={isPolarCustomerId(sub?.polarCustomerId)}
                 isOwner={membership.role === 'owner'}
               />
+              {teamWorkspaces.total > 1 && (
+                <Link
+                  href='/settings/billing'
+                  className='mt-6 inline-block text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground'>
+                  See all your workspaces&apos; plans
+                </Link>
+              )}
             </TabsContent>
           )}
 
@@ -466,7 +486,7 @@ export default async function WorkspaceSettingsPage({
               </Card>
             )}
           </TabsContent>
-        </Tabs>
+        </SettingsTabs>
       </div>
     </div>
   );
