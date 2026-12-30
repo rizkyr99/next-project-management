@@ -55,10 +55,21 @@ test.describe('Workspace creation', () => {
     await page.getByRole('button', { name: /create workspace/i }).click();
     await expect(page).toHaveURL(new RegExp(`/workspaces/cafe-studio-${stamp}$`), { timeout: 15000 });
 
-    // Same name again: a similar URL, no error to solve.
+    // Same name again: a similar URL, no error to solve. The button stays off
+    // while the workspace opens, so a second click can't create a third one.
     await page.goto('/create-workspace');
+    await page.route(`**/workspaces/cafe-studio-${stamp}-2?*`, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
     await page.getByLabel('Workspace Name').fill(`Cafe Studio ${stamp}`);
-    await page.getByRole('button', { name: /create workspace/i }).click();
+    const submit = page.getByRole('button', { name: /create workspace/i });
+    const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/create-workspace'));
+    await submit.click();
+    await (await created).finished();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/create-workspace$/);
+    await expect(submit).toBeDisabled();
     await expect(page).toHaveURL(new RegExp(`/workspaces/cafe-studio-${stamp}-2$`), { timeout: 15000 });
 
     // Typed by hand and taken: say so on the field.

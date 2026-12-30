@@ -52,6 +52,10 @@ test('transfer ownership, then the old owner leaves and is unassigned', async ({
   await heir.page.goto(`/workspaces/${slug}/settings?tab=billing`);
   await expect(heir.page).toHaveURL(/\/settings\/billing$/);
   await expect(heir.page.getByRole('list', { name: 'Your workspaces' })).toContainText(`Own WS ${s}`);
+  // Their settings link there too.
+  await heir.page.goto(`/workspaces/${slug}/settings`);
+  await heir.page.getByRole('link', { name: /your workspaces/ }).click();
+  await expect(heir.page).toHaveURL(/\/settings\/billing$/, { timeout: 15000 });
 
   // The owner can't leave yet: the danger zone explains why and offers no button.
   await owner.page.goto(`/workspaces/${slug}/settings`);

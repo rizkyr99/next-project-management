@@ -116,6 +116,8 @@ test('a client guest sees only shared projects, comments there, and nothing else
   }
   await guest.page.goto(`/workspaces/${slug}/settings`);
   await expect(guest.page.getByRole('button', { name: 'Leave workspace' })).toBeVisible();
+  await guest.page.goto(`/workspaces/${slug}/settings?tab=billing`);
+  await expect(guest.page).toHaveURL(/\/settings\/billing$/);
   await expect(guest.page.getByText(`gst-owner+${s}@example.com`)).toHaveCount(0);
   await expect(guest.page.getByRole('tab', { name: /Members/ })).toHaveCount(0);
 

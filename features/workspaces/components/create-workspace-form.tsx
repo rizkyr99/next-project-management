@@ -33,6 +33,8 @@ export function CreateWorkspaceForm({ onSuccess, onCancel }: CreateWorkspaceForm
   const router = useRouter();
   // The URL follows the name until someone types their own; clearing it goes back to following.
   const [urlFromName, setUrlFromName] = useState(true);
+  // Stays set while the new workspace opens: a second submit would create another one.
+  const [created, setCreated] = useState(false);
   const form = useForm<z.infer<typeof workspaceFormSchema>>({
     resolver: zodResolver(workspaceFormSchema),
     defaultValues: {
@@ -52,6 +54,7 @@ export function CreateWorkspaceForm({ onSuccess, onCancel }: CreateWorkspaceForm
       toast.error(result.error, { position: 'top-center' });
       return;
     }
+    setCreated(true);
     router.push(`/workspaces/${result.slug}`);
     onSuccess?.();
   };
@@ -131,7 +134,7 @@ export function CreateWorkspaceForm({ onSuccess, onCancel }: CreateWorkspaceForm
           <Button type='button' variant='ghost' onClick={onCancel ?? (() => router.back())}>
             {onCancel ? 'Cancel' : 'Back'}
           </Button>
-          <Button type='submit' disabled={form.formState.isSubmitting}>Create Workspace</Button>
+          <Button type='submit' disabled={form.formState.isSubmitting || created}>Create Workspace</Button>
         </div>
       </form>
     </Form>
