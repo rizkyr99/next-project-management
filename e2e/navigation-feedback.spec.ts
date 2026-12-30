@@ -19,11 +19,11 @@ test('a slow navigation shows progress at once, and the sidebar marks the curren
   const home = page.getByRole('link', { name: 'Home' });
   await expect(home).toHaveAttribute('aria-current', 'page');
 
-  // Billing has no loading skeleton, so nothing else shows the click was
+  // Notifications has no loading skeleton, so nothing else shows the click was
   // taken. Hold it back for 2 s, as on a slow connection. (Pages with a
   // skeleton show it at once; that's their feedback.)
   await page.route(
-    (url) => url.pathname === '/settings/billing',
+    (url) => url.pathname === '/notifications',
     async (route) => {
       await new Promise((r) => setTimeout(r, 2000));
       await route.continue();
@@ -32,15 +32,15 @@ test('a slow navigation shows progress at once, and the sidebar marks the curren
 
   const bar = page.getByRole('progressbar', { name: 'Loading page' });
   await expect(bar).toHaveCount(0);
-  const billing = page.getByRole('link', { name: 'Billing', exact: true });
-  await billing.click();
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  await page.getByRole('link', { name: 'View all notifications' }).click();
   await expect(bar).toBeVisible({ timeout: 500 });
   // Still loading a second later: the bar stays, and the page hasn't changed yet.
   await page.waitForTimeout(1000);
   await expect(bar).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/workspaces/nav-${s}$`));
 
-  await expect(page).toHaveURL(/\/settings\/billing$/, { timeout: 15000 });
+  await expect(page).toHaveURL(/\/notifications$/, { timeout: 15000 });
   await expect(bar).toHaveCount(0, { timeout: 3000 });
 
   // Pages with a skeleton: the URL and the current-page mark move at once.

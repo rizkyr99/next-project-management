@@ -81,7 +81,8 @@ export function goToTarget(key: string, workspaceSlug: string): string | null {
     case 'a': return `${base}/activity`;
     case 's': return `${base}/settings`;
     case 'n': return '/notifications';
-    case 'b': return '/settings/billing';
+    // Outside a workspace: the list of every workspace's plan.
+    case 'b': return workspaceSlug ? `${base}/settings?tab=billing` : '/settings/billing';
     default: return null;
   }
 }

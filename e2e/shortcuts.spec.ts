@@ -66,6 +66,19 @@ test('keyboard shortcuts and ⌘K actions', async ({ page }) => {
   await page.getByRole('option', { name: /Go to Activity/ }).click();
   await expect(page).toHaveURL(new RegExp(`/workspaces/keys-${s}/activity$`), { timeout: 15000 });
 
+  // G then B: this workspace's billing, also from another tab of its settings.
+  // It's not in the sidebar.
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole('link', { name: 'Billing', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true', { timeout: 15000 });
+  await page.keyboard.press('g');
+  await page.keyboard.press('b');
+  await expect(page).toHaveURL(new RegExp(`/workspaces/keys-${s}/settings\\?tab=billing$`), { timeout: 15000 });
+  await expect(page.getByRole('tab', { name: 'Billing' })).toHaveAttribute('aria-selected', 'true');
+  // One workspace: no link to the list of plans.
+  await expect(page.getByRole('link', { name: /all your workspaces/ })).toHaveCount(0);
+
   // ⌘K → New project opens the dialog (once).
   await page.waitForTimeout(1000);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');

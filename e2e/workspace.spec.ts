@@ -38,8 +38,8 @@ test.describe('Workspace creation', () => {
   });
 
   test('fills the URL in from the name, and finds a free one when it is taken', async ({ page }) => {
-    await registerAndLogin(page, `ws-auto+${Date.now()}@example.com`);
-    const stamp = Date.now();
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await registerAndLogin(page, `ws-auto+${stamp}@example.com`);
     const url = page.getByLabel('Workspace URL');
 
     await page.goto('/create-workspace');
@@ -71,8 +71,8 @@ test.describe('Workspace creation', () => {
   });
 
   test('the switcher dialog fills the URL in too, and Cancel only closes it', async ({ page }) => {
-    await registerAndLogin(page, `ws-dialog+${Date.now()}@example.com`);
-    const stamp = Date.now();
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await registerAndLogin(page, `ws-dialog+${stamp}@example.com`);
     await page.goto('/create-workspace');
     await page.getByLabel('Workspace Name').fill(`First ${stamp}`);
     await page.getByRole('button', { name: /create workspace/i }).click();
@@ -87,7 +87,7 @@ test.describe('Workspace creation', () => {
       await page.getByRole('menuitem', { name: 'Add workspace' }).click();
     };
     await openDialog();
-    await dialog.getByLabel('Workspace Name').pressSequentially('Second');
+    await dialog.getByLabel('Workspace Name').fill('Second');
     await expect(dialog.getByLabel('Workspace URL')).toHaveValue('second');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
@@ -98,6 +98,11 @@ test.describe('Workspace creation', () => {
     await dialog.getByRole('button', { name: /create workspace/i }).click();
     await expect(page).toHaveURL(new RegExp(`/workspaces/second-${stamp}$`), { timeout: 15000 });
     await expect(dialog).toBeHidden();
+
+    // With more than one workspace, Billing links to the list of their plans.
+    await page.goto(`/workspaces/second-${stamp}/settings?tab=billing`);
+    await page.getByRole('link', { name: /all your workspaces/ }).click();
+    await expect(page.getByRole('list', { name: 'Your workspaces' }).getByRole('listitem')).toHaveCount(2);
   });
 
   test('unauthenticated user is redirected to login', async ({ page }) => {
