@@ -14,8 +14,11 @@ import {
   CheckCircle2,
   CopyPlus,
   Filter,
+  Flag,
   Hash,
+  Home,
   Kanban,
+  Layers,
   Link2,
   List,
   Lock,
@@ -30,7 +33,7 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 
-const VIEW_ICONS = [Kanban, List, Table, CalendarDays, ChartGantt, Filter];
+const VIEW_ICONS = [Kanban, List, Table, CalendarDays, ChartGantt, Flag, Layers, Filter, Home];
 const CLIENT_ICONS = [Users, MessageSquareLock, CheckCircle2, Link2, Mail, Lock];
 const TEAM_ICONS = [Hash, Users, PhoneCall, CopyPlus, Paperclip, Search];
 

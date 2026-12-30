@@ -235,6 +235,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         studio: 'Flat monthly plan for client-facing studios',
       },
       proFeatures: [
+        'Milestones: plan each project in phases',
+        'Workspace timeline: every project on one roadmap',
         'Calendar view, with drag to reschedule',
         'Your own project templates',
         'Read-only share links',
@@ -265,11 +267,11 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
     },
     home: {
       newBadge: 'New',
-      newBanner: 'Flat workspace pricing + Built-in OAuth 2.1 MCP server',
+      newBanner: 'Milestones and a workspace timeline of every project',
       seeUpdates: 'See updates',
       heroTitle: 'Client work, without the email chains.',
       heroBody:
-        'Tide is where small studios and agencies run their projects: five fast views for your team, a dedicated place for each client to follow progress and approve work, and flat monthly pricing with no per-seat tax.',
+        'Tide is where small studios and agencies run their projects: fast views and milestones for your team, a dedicated place for each client to follow progress and approve work, and flat monthly pricing with no per-seat tax.',
       startTrial: 'Start your free trial',
       exploreFeatures: 'Explore features',
       heroFootnote: `${TRIAL_DAYS} days of Studio, no card. Then flat workspace plans from $${PRO.priceMonthly}/month, or stay on Free.`,
@@ -306,8 +308,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           body: 'Comments, files and internal tasks stay private to your team. Share the ones meant for the client, one at a time.',
         },
         {
-          title: 'Five views for every project',
-          body: 'Switch seamlessly between Board, List, Table, Calendar and Timeline views while keeping your active filters and saved views.',
+          title: 'Plan in phases, see it all at once',
+          body: 'Group each project’s tasks into milestones with dates and progress, switch between six views, and see every project on one workspace timeline.',
         },
         {
           title: 'Task IDs and instant search',
@@ -329,7 +331,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Built-in OAuth 2.1 MCP server',
       mcpTitle: 'Manage projects directly from Claude, Gemini, Cursor or Antigravity',
       mcpBody:
-        'Connect your AI agents to Tide with standard OAuth login and 24 scoped tools to find your tasks, create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
+        'Connect your AI agents to Tide with standard OAuth login and 24 scoped tools to find your tasks, set up projects and milestones, update statuses, toggle checklists and comment on tasks like NP-12.',
       mcpCta: 'Explore Tide MCP',
       pricingHeading: 'Pricing',
       pricingSubtitle: `Start with ${TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a flat monthly plan from $${PRO.priceMonthly}/month with no per-seat fees.`,
@@ -355,7 +357,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         },
         {
           q: 'Is there a free plan?',
-          a: `Yes. Free covers a team of up to three with unlimited projects and tasks, boards, lists, tables, timelines, labels, checklists and the built-in templates. Pro ($${PRO.priceMonthly}/mo flat) adds up to 8 members, calendar view, a workspace timeline of every project, custom templates and read-only share links. Studio ($${STUDIO.priceMonthly}/mo flat) adds unlimited members, client guests, approvals and workload.`,
+          a: `Yes. Free covers a team of up to three with unlimited projects and tasks, boards, lists, tables, timelines, labels, checklists and the built-in templates. Pro ($${PRO.priceMonthly}/mo flat) adds up to 8 members, milestones, calendar view, a workspace timeline of every project, custom templates and read-only share links. Studio ($${STUDIO.priceMonthly}/mo flat) adds unlimited members, client guests, approvals and workload.`,
         },
         {
           q: 'What is a workspace?',
@@ -380,13 +382,13 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       eyebrow: 'Features',
       title: 'Everything your studio needs to ship, in one calm workspace.',
       subtitle:
-        'Tide replaces scattered boards, client email chains and clunky spreadsheets with five fast project views, built-in client approvals, and native AI agent support via MCP.',
+        'Tide replaces scattered boards, client email chains and clunky spreadsheets with six fast project views, milestones, built-in client approvals, and native AI agent support via MCP.',
       startTrial: `Start ${TRIAL_DAYS}-day free trial`,
       seePricing: `See flat pricing (from $${PRO.priceMonthly}/mo)`,
       viewsEyebrow: 'Project views',
-      viewsTitle: 'Five ways to see the exact same work',
+      viewsTitle: 'Six views of the same work, plus the big picture',
       viewsSubtitle:
-        'Switch between Board, List, Table, Calendar and Timeline in one click without losing your active filters or URL state.',
+        'Switch between Board, List, Table, Calendar, Timeline and Milestones in one click without losing your active filters, then step back to see every project at once.',
       views: [
         {
           title: 'Board view',
@@ -409,8 +411,20 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           body: 'Plan multi-week projects with start-to-due bars so dependencies, overlaps and launch dates stay clear.',
         },
         {
+          title: 'Milestones',
+          body: 'Group tasks into phases like “Design sign-off” or “Launch”, each with a date and a progress bar that fills as tasks reach Done.',
+        },
+        {
+          title: 'Workspace timeline',
+          body: 'Every active project on one roadmap, with its deadline and milestones, so you see clashes before you promise a client a date.',
+        },
+        {
           title: 'Saved views and filters',
-          body: 'Filter by assignee, priority, due window, label or approval state, then save any setup as a reusable view.',
+          body: 'Filter by assignee, priority, due window, label, milestone or approval state, then save any setup as a reusable view.',
+        },
+        {
+          title: 'Studio overview',
+          body: 'Your workspace home shows what’s late or due this week across every project, which jobs are at risk and what’s waiting on clients.',
         },
       ],
       clientEyebrow: 'Client collaboration',
@@ -483,7 +497,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       badge: 'OAuth 2.1 Remote MCP Server',
       title: 'Your AI agents, natively connected to Tide.',
       subtitle:
-        'Point Claude, Gemini, Cursor or Antigravity at Tide’s built-in MCP endpoint. Turn specs into structured project boards, check off subtasks as you code, and query sprint status directly from your editor.',
+        'Point Claude, Gemini, Cursor or Antigravity at Tide’s built-in MCP endpoint. Turn specs into structured project boards, check off subtasks as you code, and ask how each milestone is going directly from your editor.',
       startTrial: 'Start free trial',
       seeFeatures: 'See all features',
       worksWith: 'Works with:',
@@ -522,6 +536,11 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           calls: 'get_task → manage_checklist → update_task → add_comment',
           outcome: 'Updates the board and audit trail without ever leaving your editor.',
         },
+        {
+          prompt: '“Set up Discovery, Design and Build milestones in GymCore with dates, and put the matching tasks in each.”',
+          calls: 'manage_milestones → list_tasks → bulk_update_tasks',
+          outcome: 'Creates three dated phases and fills them, so progress shows on the project and the workspace timeline.',
+        },
       ],
       toolsEyebrow: '24 built-in tools',
       toolsTitle: 'Full project lifecycle over Streamable HTTP',
@@ -534,7 +553,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         { name: 'my_tasks', desc: 'See what’s assigned to you across projects: overdue, due today, this week.' },
         { name: 'search', desc: 'Find tasks, projects and comments across your workspaces.' },
         { name: 'create_task', desc: 'Create a single task with priority, dates, labels and assignees.' },
-        { name: 'bulk_create_tasks', desc: 'Import a full sprint plan or roadmap into a project in one call.' },
+        { name: 'bulk_create_tasks', desc: 'Import a full project plan or roadmap into a project in one call.' },
         { name: 'update_task', desc: 'Move columns, change priority, dates, labels or descriptions.' },
         { name: 'add_comment', desc: 'Post status updates or implementation notes directly on a task.' },
         { name: 'manage_checklist', desc: 'Add, toggle or clean up checklist items as work ships.' },
@@ -611,6 +630,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           clickup: true,
           basecamp: 'Card table & lists',
         },
+        { label: 'Milestones with progress', tide: true, linear: true, asana: true, clickup: true, basecamp: false },
+        { label: 'Every project on one timeline', tide: true, linear: true, asana: 'Higher tier', clickup: true, basecamp: 'Lineup' },
         { label: 'Task IDs (e.g. NP-12)', tide: true, linear: true, asana: false, clickup: 'Paid add-on', basecamp: false },
         { label: 'Built-in OAuth 2.1 MCP server', tide: true, linear: true, asana: 'Beta', clickup: false, basecamp: false },
         { label: 'Built-in project calls', tide: true, linear: false, asana: false, clickup: false, basecamp: false },
@@ -641,6 +662,61 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       title: 'What’s new in Tide',
       subtitle: 'Product updates, workflow improvements and new integrations shipped by Rakit Works.',
       releases: [
+        {
+          date: 'December 2026',
+          tag: 'AI & Integrations',
+          title: 'MCP tools for milestones',
+          summary:
+            'AI agents can now list, create, re-date and delete milestones, put tasks in them one at a time or in bulk, and filter tasks by milestone.',
+          highlights: [
+            'New manage_milestones tool, bringing Tide MCP to 24 tools',
+            'get_project shows each milestone’s progress',
+            'Milestone changes made by agents appear in task history',
+          ],
+        },
+        {
+          date: 'December 2026',
+          tag: 'Planning',
+          title: 'Milestones',
+          summary:
+            'Plan a project in phases. Each milestone has a name, an optional date and a progress bar that fills as its tasks reach Done. Available on Pro and Studio.',
+          highlights: [
+            'A Milestones view next to Board, List, Table, Calendar and Timeline',
+            'Pick a task’s milestone from its details, and filter any view by milestone',
+            'Milestone markers on the project and workspace timelines',
+          ],
+        },
+        {
+          date: 'December 2026',
+          tag: 'Planning',
+          title: 'Workspace timeline',
+          summary:
+            'See every active project on one roadmap, with its tasks, deadline and milestones, so overlapping launches show up before you commit to a date. Available on Pro and Studio.',
+          highlights: [
+            'One row per project, with its span from first task to deadline',
+            'Narrow it to one project, or filter by assignee, label or priority, and open any task from the chart',
+          ],
+        },
+        {
+          date: 'December 2026',
+          tag: 'AI & Integrations',
+          title: 'More MCP tools: find tasks fast, set up projects, move work in bulk',
+          summary:
+            'Agents can find your tasks, search across workspaces, open a task by its ID, create projects from templates, manage columns and labels, and update many tasks at once.',
+          highlights: [
+            'my_tasks, search and get_task by identifier like NP-12',
+            'create_project, manage_columns, move_task and bulk_update_tasks',
+            'list_activity and list_members to see what changed and who is on a project',
+          ],
+        },
+        {
+          date: 'December 2026',
+          tag: 'Productivity',
+          title: 'Tide opens the workspace you used last',
+          summary:
+            'Signing in now takes you back to the workspace you were last working in, instead of always the first one on your list.',
+          highlights: ['Deleting a workspace takes you to one you still have, not to the create screen'],
+        },
         {
           date: 'December 2026',
           tag: 'Billing',
@@ -685,7 +761,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
             'Connect Claude, Gemini, Cursor or Antigravity directly to Tide over Streamable HTTP (/api/mcp) with standard OAuth 2.1 login and 23 scoped project management tools.',
           highlights: [
             'Zero static API keys: standard browser OAuth login with PKCE and consent',
-            'Bulk import entire sprint plans, update statuses, post comments and toggle checklists',
+            'Bulk import entire project plans, update statuses, post comments and toggle checklists',
             'Enforces real workspace membership, roles and guest permissions on every call',
           ],
         },
@@ -764,6 +840,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         studio: 'Harga flat bulanan untuk studio & agensi berklien',
       },
       proFeatures: [
+        'Milestone: rencanakan proyek per fase',
+        'Timeline workspace: semua proyek dalam satu roadmap',
         'Tampilan Kalender dengan drag-and-drop jadwal',
         'Template proyek buatan sendiri',
         'Tautan bagikan read-only (tanpa login)',
@@ -795,11 +873,11 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
     },
     home: {
       newBadge: 'Baru',
-      newBanner: 'Harga flat per workspace + Server MCP OAuth 2.1 bawaan',
+      newBanner: 'Milestone dan timeline workspace untuk semua proyek',
       seeUpdates: 'Lihat pembaruan',
       heroTitle: 'Kerja bareng klien, tanpa rantai email yang rumit.',
       heroBody:
-        'Tide membantu studio kecil dan agensi menjalankan proyek dengan rapi: lima tampilan kerja cepat untuk tim Anda, ruang khusus bagi setiap klien untuk memantau progres dan menyetujui hasil kerja, serta harga flat bulanan tanpa biaya per orang.',
+        'Tide membantu studio kecil dan agensi menjalankan proyek dengan rapi: tampilan kerja cepat dan milestone untuk tim Anda, ruang khusus bagi setiap klien untuk memantau progres dan menyetujui hasil kerja, serta harga flat bulanan tanpa biaya per orang.',
       startTrial: 'Mulai coba gratis',
       exploreFeatures: 'Lihat semua fitur',
       heroFootnote: `${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu harga flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan, atau tetap di Free.`,
@@ -836,8 +914,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           body: 'Komentar, file, dan tugas internal tetap privat untuk tim Anda. Bagikan ke klien hanya saat sudah siap.',
         },
         {
-          title: 'Lima tampilan untuk setiap proyek',
-          body: 'Pindah mulus antara Board, List, Table, Kalender, dan Timeline tanpa kehilangan filter aktif atau tampilan tersimpan.',
+          title: 'Rencanakan per fase, pantau semuanya sekaligus',
+          body: 'Kelompokkan tugas ke milestone lengkap dengan tanggal dan progres, pindah di antara enam tampilan, dan lihat semua proyek dalam satu timeline workspace.',
         },
         {
           title: 'ID tugas dan pencarian instan',
@@ -859,7 +937,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Server MCP OAuth 2.1 bawaan',
       mcpTitle: 'Kelola proyek langsung dari Claude, Gemini, Cursor, atau Antigravity',
       mcpBody:
-        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 24 tool terproteksi untuk mencari tugas Anda, membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
+        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 24 tool terproteksi untuk mencari tugas Anda, menyiapkan proyek dan milestone, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
       mcpCta: 'Pelajari Tide MCP',
       pricingHeading: 'Harga',
       pricingSubtitle: `Mulai dengan ${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu tetap di Free untuk tim hingga 3 orang, atau pilih paket flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan tanpa biaya per orang.`,
@@ -885,7 +963,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         },
         {
           q: 'Apakah ada paket gratis?',
-          a: `Ya. Paket Free mencakup hingga 3 anggota tim dengan proyek dan tugas tanpa batas, Board, List, Table, Timeline, label, checklist, dan template bawaan. Paket Pro (Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) menambah hingga 8 anggota, Kalender, Timeline workspace untuk semua proyek, template kustom, dan tautan bagikan. Paket Studio (Rp ${STUDIO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) membuka anggota tanpa batas, tamu klien, approval, dan Workload.`,
+          a: `Ya. Paket Free mencakup hingga 3 anggota tim dengan proyek dan tugas tanpa batas, Board, List, Table, Timeline, label, checklist, dan template bawaan. Paket Pro (Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) menambah hingga 8 anggota, milestone, Kalender, Timeline workspace untuk semua proyek, template kustom, dan tautan bagikan. Paket Studio (Rp ${STUDIO.priceMonthlyIdr.toLocaleString('id-ID')}/bln flat) membuka anggota tanpa batas, tamu klien, approval, dan Workload.`,
         },
         {
           q: 'Apa itu workspace?',
@@ -910,13 +988,13 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       eyebrow: 'Fitur',
       title: 'Semua yang dibutuhkan studio Anda, dalam satu workspace yang tenang.',
       subtitle:
-        'Tide menggantikan papan tugas yang terpencar, email klien yang panjang, dan spreadsheet rumit dengan lima tampilan proyek cepat, approval klien bawaan, dan dukungan agen AI lewat MCP.',
+        'Tide menggantikan papan tugas yang terpencar, email klien yang panjang, dan spreadsheet rumit dengan enam tampilan proyek cepat, milestone, approval klien bawaan, dan dukungan agen AI lewat MCP.',
       startTrial: `Coba gratis ${TRIAL_DAYS} hari`,
       seePricing: `Lihat harga flat (mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bln)`,
       viewsEyebrow: 'Tampilan proyek',
-      viewsTitle: 'Lima cara melihat pekerjaan yang sama',
+      viewsTitle: 'Enam tampilan untuk pekerjaan yang sama, plus gambaran besarnya',
       viewsSubtitle:
-        'Berpindah antara Board, List, Table, Kalender, dan Timeline dalam satu klik tanpa kehilangan filter aktif maupun tautan tampilan.',
+        'Berpindah antara Board, List, Table, Kalender, Timeline, dan Milestone dalam satu klik tanpa kehilangan filter aktif, lalu lihat semua proyek sekaligus.',
       views: [
         {
           title: 'Tampilan Board',
@@ -939,8 +1017,20 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           body: 'Rencanakan proyek multi-minggu dengan bar tanggal mulai hingga tenggat agar jadwal rilis tetap terukur.',
         },
         {
+          title: 'Milestone',
+          body: 'Kelompokkan tugas ke fase seperti “Persetujuan desain” atau “Peluncuran”, masing-masing dengan tanggal dan bar progres yang terisi saat tugas mencapai Done.',
+        },
+        {
+          title: 'Timeline workspace',
+          body: 'Semua proyek aktif dalam satu roadmap, lengkap dengan tenggat dan milestone, agar jadwal yang bentrok terlihat sebelum Anda menjanjikan tanggal ke klien.',
+        },
+        {
           title: 'Filter dan tampilan tersimpan',
-          body: 'Saring berdasarkan PIC, prioritas, tenggat, label, atau status approval, lalu simpan sebagai tampilan favorit Anda.',
+          body: 'Saring berdasarkan PIC, prioritas, tenggat, label, milestone, atau status approval, lalu simpan sebagai tampilan favorit Anda.',
+        },
+        {
+          title: 'Ringkasan studio',
+          body: 'Beranda workspace menampilkan tugas yang terlambat atau jatuh tempo minggu ini di semua proyek, proyek yang berisiko, dan hal yang menunggu klien.',
         },
       ],
       clientEyebrow: 'Kolaborasi klien',
@@ -1013,7 +1103,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       badge: 'Server MCP Remote OAuth 2.1',
       title: 'Agen AI Anda, terhubung langsung ke Tide.',
       subtitle:
-        'Arahkan Claude, Gemini, Cursor, atau Antigravity ke endpoint MCP bawaan Tide. Ubah spesifikasi menjadi papan proyek terstruktur, centang subtugas saat ngoding, dan cek progres sprint langsung dari editor Anda.',
+        'Arahkan Claude, Gemini, Cursor, atau Antigravity ke endpoint MCP bawaan Tide. Ubah spesifikasi menjadi papan proyek terstruktur, centang subtugas saat ngoding, dan cek progres setiap milestone langsung dari editor Anda.',
       startTrial: 'Mulai coba gratis',
       seeFeatures: 'Lihat semua fitur',
       worksWith: 'Kompatibel dengan:',
@@ -1052,6 +1142,11 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           calls: 'get_task → manage_checklist → update_task → add_comment',
           outcome: 'Memperbarui board dan catatan tim tanpa pernah keluar dari editor kode Anda.',
         },
+        {
+          prompt: '“Buat milestone Discovery, Design, dan Build di GymCore lengkap dengan tanggal, lalu masukkan tugas yang sesuai ke masing-masing.”',
+          calls: 'manage_milestones → list_tasks → bulk_update_tasks',
+          outcome: 'Membuat tiga fase bertanggal dan mengisinya, sehingga progres tampil di proyek dan timeline workspace.',
+        },
       ],
       toolsEyebrow: '24 tool bawaan',
       toolsTitle: 'Siklus proyek lengkap lewat Streamable HTTP',
@@ -1064,7 +1159,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
         { name: 'my_tasks', desc: 'Melihat tugas yang ditugaskan ke Anda di semua proyek: terlambat, hari ini, minggu ini.' },
         { name: 'search', desc: 'Mencari tugas, proyek, dan komentar di seluruh workspace Anda.' },
         { name: 'create_task', desc: 'Membuat tugas baru dengan prioritas, tanggal, label, dan PIC.' },
-        { name: 'bulk_create_tasks', desc: 'Mengimpor seluruh rencana sprint atau roadmap sekaligus dalam satu panggilan.' },
+        { name: 'bulk_create_tasks', desc: 'Mengimpor seluruh rencana proyek atau roadmap sekaligus dalam satu panggilan.' },
         { name: 'update_task', desc: 'Memindahkan kolom, mengubah prioritas, jadwal, label, atau deskripsi tugas.' },
         { name: 'add_comment', desc: 'Menambahkan pembaruan progres atau catatan implementasi di tugas.' },
         { name: 'manage_checklist', desc: 'Menambah, mencentang, atau merapikan item checklist saat fitur selesai.' },
@@ -1141,6 +1236,8 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           clickup: true,
           basecamp: 'Kartu & daftar',
         },
+        { label: 'Milestone dengan progres', tide: true, linear: true, asana: true, clickup: true, basecamp: false },
+        { label: 'Semua proyek dalam satu timeline', tide: true, linear: true, asana: 'Paket lebih tinggi', clickup: true, basecamp: 'Lineup' },
         { label: 'ID tugas (mis. NP-12)', tide: true, linear: true, asana: false, clickup: 'Add-on berbayar', basecamp: false },
         { label: 'Server MCP OAuth 2.1 bawaan', tide: true, linear: true, asana: 'Beta', clickup: false, basecamp: false },
         { label: 'Panggilan proyek bawaan', tide: true, linear: false, asana: false, clickup: false, basecamp: false },
@@ -1171,6 +1268,61 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       title: 'Yang baru di Tide',
       subtitle: 'Pembaruan produk, penyempurnaan alur kerja, dan integrasi baru yang dirilis oleh Rakit Works.',
       releases: [
+        {
+          date: 'Desember 2026',
+          tag: 'AI & Integrasi',
+          title: 'Tool MCP untuk milestone',
+          summary:
+            'Agen AI kini bisa melihat, membuat, mengubah tanggal, dan menghapus milestone, memasukkan tugas ke dalamnya satu per satu atau sekaligus, serta menyaring tugas per milestone.',
+          highlights: [
+            'Tool baru manage_milestones, total kini 24 tool di Tide MCP',
+            'get_project menampilkan progres setiap milestone',
+            'Perubahan milestone oleh agen tercatat di riwayat tugas',
+          ],
+        },
+        {
+          date: 'Desember 2026',
+          tag: 'Perencanaan',
+          title: 'Milestone',
+          summary:
+            'Rencanakan proyek per fase. Setiap milestone punya nama, tanggal opsional, dan bar progres yang terisi saat tugasnya mencapai Done. Tersedia di Pro dan Studio.',
+          highlights: [
+            'Tampilan Milestone di samping Board, List, Table, Kalender, dan Timeline',
+            'Pilih milestone dari detail tugas, dan saring tampilan mana pun per milestone',
+            'Penanda milestone di timeline proyek dan timeline workspace',
+          ],
+        },
+        {
+          date: 'Desember 2026',
+          tag: 'Perencanaan',
+          title: 'Timeline workspace',
+          summary:
+            'Lihat semua proyek aktif dalam satu roadmap, lengkap dengan tugas, tenggat, dan milestone, agar peluncuran yang bertabrakan terlihat sebelum Anda berkomitmen pada tanggal. Tersedia di Pro dan Studio.',
+          highlights: [
+            'Satu baris per proyek, dari tugas pertama hingga tenggat',
+            'Fokus ke satu proyek, atau saring per PIC, label, atau prioritas, dan buka tugas langsung dari grafik',
+          ],
+        },
+        {
+          date: 'Desember 2026',
+          tag: 'AI & Integrasi',
+          title: 'Tool MCP baru: cari tugas cepat, siapkan proyek, ubah tugas sekaligus',
+          summary:
+            'Agen bisa mencari tugas Anda, mencari di seluruh workspace, membuka tugas dari kodenya, membuat proyek dari template, mengatur kolom dan label, serta mengubah banyak tugas sekaligus.',
+          highlights: [
+            'my_tasks, search, dan get_task dengan kode seperti NP-12',
+            'create_project, manage_columns, move_task, dan bulk_update_tasks',
+            'list_activity dan list_members untuk melihat perubahan dan siapa saja di proyek',
+          ],
+        },
+        {
+          date: 'Desember 2026',
+          tag: 'Produktivitas',
+          title: 'Tide membuka workspace terakhir yang Anda pakai',
+          summary:
+            'Saat masuk, Anda langsung kembali ke workspace terakhir yang Anda kerjakan, bukan selalu workspace pertama di daftar.',
+          highlights: ['Menghapus workspace kini membawa Anda ke workspace lain yang masih ada, bukan ke layar pembuatan workspace'],
+        },
         {
           date: 'Desember 2026',
           tag: 'Billing',
@@ -1215,7 +1367,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
             'Hubungkan Claude, Gemini, Cursor, atau Antigravity langsung ke Tide melalui Streamable HTTP (/api/mcp) dengan login OAuth 2.1 standar dan 23 tool manajemen proyek.',
           highlights: [
             'Tanpa API key statis: login browser OAuth standar dengan PKCE dan layar izin',
-            'Impor massal rencana sprint, ubah status, kirim komentar, dan centang checklist',
+            'Impor massal rencana proyek, ubah status, kirim komentar, dan centang checklist',
             'Mematuhi keanggotaan workspace, peran, dan batasan tamu pada setiap panggilan',
           ],
         },
