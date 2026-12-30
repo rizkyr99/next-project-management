@@ -2,6 +2,7 @@
 
 import { useLocale } from '@/components/locale-provider';
 import { Button } from '@/components/ui/button';
+import { PER_SEAT_USD, toIdr, usd } from '@/lib/competitor-prices';
 import { MARKETING_COPY } from '@/lib/i18n/marketing';
 import { PLAN_DETAILS } from '@/lib/plans';
 import { cn } from '@/lib/utils';
@@ -10,16 +11,15 @@ import { useState } from 'react';
 
 const PRESETS = [3, 6, 10, 15];
 
-// Approximate IDR per-seat rates (~Rp 16,200 / USD) for Indonesian comparison.
 const COMPETITORS = [
-  { name: 'ClickUp', perSeatUsd: 7, perSeatIdr: 115_000 },
-  { name: 'Linear', perSeatUsd: 8, perSeatIdr: 130_000 },
-  { name: 'Asana', perSeatUsd: 11, perSeatIdr: 180_000 },
-  { name: 'Monday.com', perSeatUsd: 12, perSeatIdr: 195_000 },
-] as const;
+  { name: 'ClickUp', perSeatUsd: PER_SEAT_USD.clickup },
+  { name: 'Monday.com', perSeatUsd: PER_SEAT_USD.monday },
+  { name: 'Linear', perSeatUsd: PER_SEAT_USD.linear },
+  { name: 'Asana', perSeatUsd: PER_SEAT_USD.asana },
+].map((c) => ({ ...c, perSeatIdr: toIdr(c.perSeatUsd) }));
 
 const fmtMoney = (amount: number, locale: 'en' | 'id') =>
-  locale === 'id' ? `Rp ${amount.toLocaleString('id-ID')}` : `$${amount.toLocaleString('en-US')}`;
+  locale === 'id' ? `Rp ${amount.toLocaleString('id-ID')}` : usd(amount);
 
 /**
  * Interactive flat-vs-per-seat cost calculator using the shared numbers from
@@ -114,7 +114,7 @@ export function CostCalculator({ compact = false }: Readonly<{ compact?: boolean
                 <p className='text-xs text-mist-foreground'>{t.tideSubtitle}</p>
               </div>
               <div className='text-right'>
-                <p className='font-display text-2xl font-bold tabular-nums text-primary dark:text-blue-400 sm:text-3xl'>
+                <p className='font-display whitespace-nowrap text-2xl font-bold tabular-nums text-primary dark:text-blue-400 sm:text-3xl'>
                   {fmtMoney(tideMonthly, locale)}
                   <span className='text-sm font-normal text-mist-foreground'>{t.perMonth}</span>
                 </p>
@@ -153,6 +153,7 @@ export function CostCalculator({ compact = false }: Readonly<{ compact?: boolean
               );
             })}
           </div>
+          <p className='text-xs text-muted-foreground'>{t.pricesNote}</p>
 
           {maxYearlySavings > 0 && (
             <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 px-4 py-3 text-sm'>
