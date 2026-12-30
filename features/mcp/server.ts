@@ -11,6 +11,7 @@ import {
   comment,
   label,
   member,
+  milestone,
   project,
   projectGuest,
   projectTemplate,
@@ -34,13 +35,15 @@ import { PRIORITIES, PRIORITY_RANK } from '@/features/tasks/priority';
 import { dueGroupInZone, isValidTimeZone } from '@/features/tasks/due-groups';
 import { searchWorkspaceForUser } from '@/features/search/query';
 import { MAX_DESCRIPTION_LENGTH } from '@/features/tasks/schema';
+import { MAX_MILESTONES_PER_PROJECT } from '@/features/milestones/schema';
+import { planGateProblem } from '@/lib/subscription';
 import { formatTaskId, parseTaskIdentifier } from '@/features/tasks/identifier';
 import { insertActivity } from '@/lib/activity';
 import { AuthzError, assertStatusInProject, assertWorkspaceMembers, type Role } from '@/lib/authz';
 import { followQuietly } from '@/lib/followers';
 import { RateLimitError, enforceRateLimit } from '@/lib/rate-limit';
 import { batchAssert, isBatchAssertFailure } from '@/lib/batch-guard';
-import { isUniqueViolation } from '@/lib/db-errors';
+import { isForeignKeyViolation, isUniqueViolation } from '@/lib/db-errors';
 import { allocateTaskNumbers } from '@/lib/task-number';
 import type { McpActor } from './auth';
 import {
@@ -81,6 +84,8 @@ async function runTool(fn: () => Promise<CallToolResult>): Promise<CallToolResul
     if (error instanceof RateLimitError) return fail(error.message);
     if (error instanceof ColumnRuleError) return fail(error.message);
     if (error instanceof z.ZodError) return fail(error.issues[0]?.message ?? 'Invalid arguments.');
+    // Something it pointed at (a milestone, label or column) was deleted meanwhile.
+    if (isForeignKeyViolation(error)) return fail('Something this refers to was just deleted. Look it up again and retry.');
     console.error('[mcp] tool error:', error);
     return fail('Internal error while executing tool.');
   }
@@ -223,6 +228,48 @@ async function projectColumns(projectId: string) {
   return { open: rows.find((r) => r.isDefault) ?? rows[0], done: rows[rows.length - 1] };
 }
 
+/**
+ * Checks milestones being put on tasks: the plan must include milestones
+ * (Pro), and each must belong to the project. Null when fine, else the
+ * message. Taking a task out of its milestone (null) needs neither.
+ */
+async function milestoneAssignmentProblem(
+  milestoneIds: (string | null | undefined)[],
+  ctx: { workspace: { id: string }; project: { id: string } },
+): Promise<string | null> {
+  const ids = [...new Set(milestoneIds.filter((id): id is string => Boolean(id)))];
+  if (ids.length === 0) return null;
+  const gated = await planGateProblem(ctx.workspace.id, 'milestones');
+  if (gated) return gated;
+  const found = await db
+    .select({ id: milestone.id })
+    .from(milestone)
+    .where(and(eq(milestone.projectId, ctx.project.id), inArray(milestone.id, ids)));
+  return found.length === ids.length ? null : 'Unknown milestone for this project. See manage_milestones action="list".';
+}
+
+/**
+ * A project's milestones, soonest first (undated last), each with how many
+ * of its tasks are done (in the project's last column). A guest's counts
+ * leave out internal tasks, as everywhere else they look.
+ */
+async function milestonesWithProgress(projectId: string, guest: boolean) {
+  const lastColumn = sql`(select s.id from ${taskStatus} s where s.project_id = ${projectId} order by s."order" desc limit 1)`;
+  return db
+    .select({
+      id: milestone.id,
+      name: milestone.name,
+      dueDate: milestone.dueDate,
+      taskCount: count(task.id),
+      doneCount: sql<number>`count(${task.id}) filter (where ${task.statusId} = ${lastColumn})`.mapWith(Number),
+    })
+    .from(milestone)
+    .leftJoin(task, and(eq(task.milestoneId, milestone.id), guest ? eq(task.internal, false) : undefined))
+    .where(eq(milestone.projectId, projectId))
+    .groupBy(milestone.id)
+    .orderBy(asc(milestone.dueDate), asc(milestone.name));
+}
+
 export function createTideMcpServer(actor: McpActor): McpServer {
   const server = new McpServer({
     name: 'tide',
@@ -331,7 +378,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
     {
       title: 'Get Project Details',
       description:
-        'Get a project with its status columns (needed for statusId), workspace labels, and assignable team members.',
+        'Get a project with its status columns (needed for statusId), milestones with progress, workspace labels, and assignable team members.',
       inputSchema: {
         projectId: z.uuid().describe('Project UUID'),
       },
@@ -341,7 +388,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
       runTool(async () => {
         const ctx = await requireProjectAccessForUser(actor.userId, projectId, { allowGuests: true });
 
-        const [statuses, labels, members] = await Promise.all([
+        const [statuses, labels, members, milestones] = await Promise.all([
           db
             .select({
               id: taskStatus.id,
@@ -369,12 +416,14 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             .innerJoin(userTable, eq(userTable.id, member.userId))
             .where(and(eq(member.workspaceId, ctx.workspace.id), ne(member.role, 'guest')))
             .orderBy(asc(userTable.name)),
+          milestonesWithProgress(ctx.project.id, ctx.role === 'guest'),
         ]);
 
         return ok({
           project: ctx.project,
           workspace: ctx.workspace,
           statuses,
+          milestones,
           labels,
           members,
         });
@@ -386,18 +435,22 @@ export function createTideMcpServer(actor: McpActor): McpServer {
     'list_tasks',
     {
       title: 'List Tasks',
-      description: 'List tasks in a project with optional status, priority, assignee, or text search filters.',
+      description: 'List tasks in a project with optional status, priority, assignee, milestone, or text search filters.',
       inputSchema: {
         projectId: z.uuid().describe('Project UUID'),
         statusId: z.uuid().optional().describe('Filter by status column UUID'),
         priority: z.enum(PRIORITIES).optional().describe('Filter by priority'),
         assigneeId: z.string().min(1).max(64).optional().describe('Filter by assigned user ID'),
+        milestoneId: z
+          .union([z.uuid(), z.literal('none')])
+          .optional()
+          .describe('Filter by milestone UUID, or "none" for tasks in no milestone'),
         query: z.string().trim().max(200).optional().describe('Case-insensitive substring match on title/description'),
         limit: z.number().int().min(1).max(200).optional().default(100).describe('Max tasks to return (default 100)'),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ projectId, statusId, priority, assigneeId, query, limit }) =>
+    async ({ projectId, statusId, priority, assigneeId, milestoneId, query, limit }) =>
       runTool(async () => {
         const ctx = await requireProjectAccessForUser(actor.userId, projectId, { allowGuests: true });
 
@@ -405,6 +458,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         if (ctx.role === 'guest') conditions.push(eq(task.internal, false));
         if (statusId) conditions.push(eq(task.statusId, statusId));
         if (priority) conditions.push(eq(task.priority, priority));
+        if (milestoneId) conditions.push(milestoneId === 'none' ? isNull(task.milestoneId) : eq(task.milestoneId, milestoneId));
         // In SQL, so the limit counts only matching tasks.
         if (assigneeId) {
           conditions.push(
@@ -433,6 +487,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             dueDate: task.dueDate,
             dueHasTime: task.dueHasTime,
             internal: task.internal,
+            milestoneId: task.milestoneId,
             order: task.order,
             createdAt: task.createdAt,
             updatedAt: task.updatedAt,
@@ -514,12 +569,19 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         if ('error' in resolved) return fail(resolved.error);
         const ctx = await requireTaskAccessForUser(actor.userId, resolved.taskId, { allowGuests: true });
 
-        const [statusRow, assignees, labels, checklist, comments] = await Promise.all([
+        const [statusRow, milestoneRow, assignees, labels, checklist, comments] = await Promise.all([
           db
             .select({ id: taskStatus.id, name: taskStatus.name })
             .from(taskStatus)
             .where(eq(taskStatus.id, ctx.task.statusId))
             .limit(1),
+          ctx.task.milestoneId
+            ? db
+                .select({ id: milestone.id, name: milestone.name, dueDate: milestone.dueDate })
+                .from(milestone)
+                .where(eq(milestone.id, ctx.task.milestoneId))
+                .limit(1)
+            : [],
           db
             .select({ userId: userTable.id, name: userTable.name, email: userTable.email })
             .from(taskAssignee)
@@ -567,6 +629,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             projectId: ctx.project.id,
             statusName: statusRow[0]?.name ?? null,
           },
+          milestone: milestoneRow[0] ?? null,
           assignees,
           labels,
           checklist,
@@ -594,6 +657,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         internal: z.boolean().optional().default(false).describe('Hide task from client guests'),
         assigneeIds: z.array(z.string().min(1).max(64)).max(50).optional().describe('User IDs to assign'),
         labelIds: z.array(z.uuid()).max(MAX_LABELS_PER_TASK).optional().describe('Workspace label UUIDs to add'),
+        milestoneId: z.uuid().optional().describe('Milestone of this project to put the task in (Pro)'),
         checklistTitles: z
           .array(z.string().trim().min(1).max(255))
           .max(MAX_CHECKLIST_ITEMS)
@@ -633,6 +697,8 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         if (!(await labelsInWorkspace(uniqueLabels, ctx.workspace.id))) {
           return fail('Unknown label for this workspace.');
         }
+        const milestoneProblem = await milestoneAssignmentProblem([args.milestoneId], ctx);
+        if (milestoneProblem) return fail(milestoneProblem);
 
         const order = await nextOrderInColumn(ctx.project.id, resolvedStatusId);
         const number = await allocateTaskNumbers(ctx.project.id, 1);
@@ -648,6 +714,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             dueDate: parsedDue?.dueDate ?? null,
             dueHasTime: parsedDue?.dueHasTime ?? false,
             internal: args.internal,
+            milestoneId: args.milestoneId ?? null,
             order,
             projectId: ctx.project.id,
             statusId: resolvedStatusId,
@@ -708,6 +775,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
               dueHasTime: z.boolean().optional(),
               internal: z.boolean().optional().default(false),
               assigneeIds: z.array(z.string().min(1).max(64)).max(50).optional(),
+              milestoneId: z.uuid().optional(),
               checklistTitles: z.array(z.string().trim().min(1).max(255)).max(MAX_CHECKLIST_ITEMS).optional(),
             }),
           )
@@ -734,6 +802,11 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         if (allAssigneeIds.length > 0) {
           await assertWorkspaceMembers(allAssigneeIds, ctx.workspace.id);
         }
+        const milestoneProblem = await milestoneAssignmentProblem(
+          items.map((i) => i.milestoneId),
+          ctx,
+        );
+        if (milestoneProblem) return fail(milestoneProblem);
 
         const prepared = [];
         const orderByStatus = new Map<string, number>();
@@ -769,6 +842,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             dueDate: parsedDue?.dueDate ?? null,
             dueHasTime: parsedDue?.dueHasTime ?? false,
             internal: item.internal,
+            milestoneId: item.milestoneId ?? null,
             order: nextOrder,
             projectId: ctx.project.id,
             statusId,
@@ -792,6 +866,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
               dueDate: p.dueDate,
               dueHasTime: p.dueHasTime,
               internal: p.internal,
+              milestoneId: p.milestoneId,
               order: p.order,
               projectId: p.projectId,
               statusId: p.statusId,
@@ -837,7 +912,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
     {
       title: 'Update Task',
       description:
-        'Update a task’s title, description, status column, priority, startDate, dueDate, visibility, assignees, or labels. ' +
+        'Update a task’s title, description, status column, priority, startDate, dueDate, visibility, assignees, labels, or milestone. ' +
         'Pass taskId or identifier (e.g. "NP-12").',
       inputSchema: {
         ...taskRefInput,
@@ -855,6 +930,11 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           .max(MAX_LABELS_PER_TASK)
           .optional()
           .describe('Replaces current labels (workspace label UUIDs from get_project or manage_labels)'),
+        milestoneId: z
+          .uuid()
+          .nullable()
+          .optional()
+          .describe('Milestone of the task’s project (Pro), or null to take it out of its milestone'),
       },
       annotations: { destructiveHint: false, idempotentHint: true },
     },
@@ -906,10 +986,13 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           updates.dueHasTime = nextDueHasTime;
         }
         if (args.internal !== undefined) updates.internal = args.internal;
+        if (args.milestoneId !== undefined) updates.milestoneId = args.milestoneId;
 
         if (Object.keys(updates).length === 0 && args.assigneeIds === undefined && args.labelIds === undefined) {
           return fail('Provide at least one field to update.');
         }
+        const milestoneProblem = await milestoneAssignmentProblem([args.milestoneId], ctx);
+        if (milestoneProblem) return fail(milestoneProblem);
 
         // Checked before any write, so a bad label changes nothing.
         const uniqueLabels = [...new Set(args.labelIds ?? [])];
@@ -943,6 +1026,8 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             .set(updates)
             .where(and(eq(task.id, ctx.task.id), eq(task.projectId, ctx.project.id)))
             .returning();
+          // Moved to another project since access was checked: nothing was saved.
+          if (!row) return fail('That task was just moved to another project. Look it up again and retry.');
           updatedRow = row;
         } else {
           const [row] = await db
@@ -997,6 +1082,20 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             projectId: ctx.project.id,
             taskId: ctx.task.id,
             metadata: { taskTitle: updatedRow?.title ?? ctx.task.title },
+          });
+        }
+
+        if (args.milestoneId !== undefined && args.milestoneId !== ctx.task.milestoneId) {
+          const [named] = args.milestoneId
+            ? await db.select({ name: milestone.name }).from(milestone).where(eq(milestone.id, args.milestoneId)).limit(1)
+            : [];
+          await insertActivity({
+            workspaceId: ctx.workspace.id,
+            actorId: actor.userId,
+            action: 'task.milestone_changed',
+            projectId: ctx.project.id,
+            taskId: ctx.task.id,
+            metadata: { taskTitle: updatedRow?.title ?? ctx.task.title, milestoneName: named?.name ?? '' },
           });
         }
 
@@ -1468,6 +1567,86 @@ export function createTideMcpServer(actor: McpActor): McpServer {
       }),
   );
 
+  // manage_milestones
+  server.registerTool(
+    'manage_milestones',
+    {
+      title: 'Manage Milestones',
+      description:
+        'List, create, rename/re-date, or delete a project\'s milestones: phases with an optional date, like "Design sign-off". ' +
+        'Put tasks in one with create_task, update_task or bulk_update_tasks milestoneId. ' +
+        'Creating and editing need Pro or Studio; deleting keeps its tasks, without a milestone. List shows progress.',
+      inputSchema: {
+        action: z.enum(['list', 'create', 'update', 'delete']).describe('Milestone operation'),
+        projectId: z.uuid().optional().describe('Project (for list and create)'),
+        milestoneId: z.uuid().optional().describe('Milestone UUID (for update and delete)'),
+        name: z.string().trim().min(1).max(100).optional().describe('Milestone name (create, update)'),
+        dueDate: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('Its day as YYYY-MM-DD, or null for no date (create, update)'),
+      },
+      annotations: { destructiveHint: true },
+    },
+    async ({ action, projectId, milestoneId, name, dueDate }) =>
+      runTool(async () => {
+        if (typeof dueDate === 'string' && !isValidStartDate(dueDate)) {
+          return fail('dueDate must be a valid YYYY-MM-DD calendar date or null.');
+        }
+
+        if (action === 'list' || action === 'create') {
+          if (!projectId) return fail(`action="${action}" requires projectId.`);
+          if (action === 'list') {
+            const ctx = await requireProjectAccessForUser(actor.userId, projectId, { allowGuests: true });
+            return ok({ projectId: ctx.project.id, milestones: await milestonesWithProgress(ctx.project.id, ctx.role === 'guest') });
+          }
+
+          const ctx = await requireProjectAccessForUser(actor.userId, projectId);
+          if (!name) return fail('action="create" requires name.');
+          const gated = await planGateProblem(ctx.workspace.id, 'milestones');
+          if (gated) return fail(gated);
+          const [{ n }] = await db.select({ n: count() }).from(milestone).where(eq(milestone.projectId, ctx.project.id));
+          if (n >= MAX_MILESTONES_PER_PROJECT) {
+            return fail(`A project can have up to ${MAX_MILESTONES_PER_PROJECT} milestones.`);
+          }
+          const [created] = await db
+            .insert(milestone)
+            .values({ projectId: ctx.project.id, name, dueDate: dueDate ?? null })
+            .returning({ id: milestone.id, name: milestone.name, dueDate: milestone.dueDate });
+          return ok({ milestone: created });
+        }
+
+        if (!milestoneId) return fail(`action="${action}" requires milestoneId.`);
+        const [row] = await db
+          .select({ projectId: milestone.projectId })
+          .from(milestone)
+          .where(eq(milestone.id, milestoneId))
+          .limit(1);
+        if (!row) return fail('Not found or insufficient permissions.');
+        // Team members of the milestone's project only.
+        const ctx = await requireProjectAccessForUser(actor.userId, row.projectId);
+        const scoped = and(eq(milestone.id, milestoneId), eq(milestone.projectId, ctx.project.id));
+
+        if (action === 'delete') {
+          // Allowed on any plan, so a downgraded workspace can tidy up.
+          await db.delete(milestone).where(scoped);
+          return ok({ deleted: true, milestoneId });
+        }
+
+        if (name === undefined && dueDate === undefined) return fail('Provide name and/or dueDate to update.');
+        const gated = await planGateProblem(ctx.workspace.id, 'milestones');
+        if (gated) return fail(gated);
+        const [updated] = await db
+          .update(milestone)
+          .set({ ...(name !== undefined && { name }), ...(dueDate !== undefined && { dueDate }) })
+          .where(scoped)
+          .returning({ id: milestone.id, name: milestone.name, dueDate: milestone.dueDate });
+        if (!updated) return fail('That milestone no longer exists.');
+        return ok({ milestone: updated });
+      }),
+  );
+
   // 16. list_activity
   server.registerTool(
     'list_activity',
@@ -1885,7 +2064,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
     {
       title: 'Bulk Update Tasks',
       description:
-        `Change up to ${MAX_BULK_UPDATE} tasks of one project at once: move column, set priority or due date, ` +
+        `Change up to ${MAX_BULK_UPDATE} tasks of one project at once: move column, set priority, due date or milestone, ` +
         'add or remove assignees and labels. Pick tasks by taskIds, identifiers (e.g. ["NP-3", "NP-7"]), ' +
         'or every task in fromStatusId (e.g. move everything in Review to Done). Team members only.',
       inputSchema: {
@@ -1901,6 +2080,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         removeAssigneeIds: z.array(z.string().min(1).max(64)).max(50).optional(),
         addLabelIds: z.array(z.uuid()).max(MAX_LABELS_PER_TASK).optional(),
         removeLabelIds: z.array(z.uuid()).max(MAX_LABELS_PER_TASK).optional(),
+        milestoneId: z.uuid().nullable().optional().describe('Put every task in this milestone (Pro), or null to take them out'),
       },
       annotations: { destructiveHint: false, idempotentHint: true },
     },
@@ -1916,6 +2096,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           args.removeAssigneeIds?.length,
           args.addLabelIds?.length,
           args.removeLabelIds?.length,
+          args.milestoneId,
         ];
         if (changes.every((c) => c === undefined || c === 0)) return fail('Provide at least one change.');
 
@@ -1973,6 +2154,8 @@ export function createTideMcpServer(actor: McpActor): McpServer {
             return fail(`${formatTaskId(ctx.project.key, early.number)} starts on ${early.startDate}, after that due date.`);
           }
         }
+        const milestoneProblem = await milestoneAssignmentProblem([args.milestoneId], ctx);
+        if (milestoneProblem) return fail(milestoneProblem);
         const addAssignees = [...new Set(args.addAssigneeIds ?? [])];
         if (addAssignees.length > 0) await assertWorkspaceMembers(addAssignees, ctx.workspace.id);
         const addLabels = [...new Set(args.addLabelIds ?? [])];
@@ -1999,6 +2182,7 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         const updates: Partial<typeof task.$inferInsert> = {};
         if (args.statusId) updates.statusId = args.statusId;
         if (args.priority) updates.priority = args.priority;
+        if (args.milestoneId !== undefined) updates.milestoneId = args.milestoneId;
         if (args.dueDate === null) {
           updates.dueDate = null;
           updates.dueHasTime = false;
