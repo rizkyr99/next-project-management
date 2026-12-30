@@ -25,9 +25,11 @@ import { workspaceFormSchema } from '../schema';
 
 interface CreateWorkspaceFormProps {
   onSuccess?: () => void;
+  /** In a dialog: closes it. Without this, the button goes back a page. */
+  onCancel?: () => void;
 }
 
-export function CreateWorkspaceForm({ onSuccess }: CreateWorkspaceFormProps) {
+export function CreateWorkspaceForm({ onSuccess, onCancel }: CreateWorkspaceFormProps) {
   const router = useRouter();
   // The URL follows the name until someone types their own; clearing it goes back to following.
   const [urlFromName, setUrlFromName] = useState(true);
@@ -126,8 +128,8 @@ export function CreateWorkspaceForm({ onSuccess }: CreateWorkspaceFormProps) {
         />
         <Separator className='mt-8' />
         <div className='flex justify-between'>
-          <Button type='button' variant='ghost' onClick={() => router.back()}>
-            Back
+          <Button type='button' variant='ghost' onClick={onCancel ?? (() => router.back())}>
+            {onCancel ? 'Cancel' : 'Back'}
           </Button>
           <Button type='submit' disabled={form.formState.isSubmitting}>Create Workspace</Button>
         </div>

@@ -70,6 +70,36 @@ test.describe('Workspace creation', () => {
     await expect(url).toBeFocused();
   });
 
+  test('the switcher dialog fills the URL in too, and Cancel only closes it', async ({ page }) => {
+    await registerAndLogin(page, `ws-dialog+${Date.now()}@example.com`);
+    const stamp = Date.now();
+    await page.goto('/create-workspace');
+    await page.getByLabel('Workspace Name').fill(`First ${stamp}`);
+    await page.getByRole('button', { name: /create workspace/i }).click();
+    const first = new RegExp(`/workspaces/first-${stamp}$`);
+    await expect(page).toHaveURL(first, { timeout: 15000 });
+
+    const dialog = page.getByRole('dialog', { name: 'Add workspace' });
+    const openDialog = async () => {
+      if (!(await page.getByRole('menuitem', { name: 'Add workspace' }).isVisible())) {
+        await page.getByRole('button', { name: new RegExp(`First ${stamp}`) }).click();
+      }
+      await page.getByRole('menuitem', { name: 'Add workspace' }).click();
+    };
+    await openDialog();
+    await dialog.getByLabel('Workspace Name').pressSequentially('Second');
+    await expect(dialog.getByLabel('Workspace URL')).toHaveValue('second');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(first);
+
+    await openDialog();
+    await dialog.getByLabel('Workspace Name').fill(`Second ${stamp}`);
+    await dialog.getByRole('button', { name: /create workspace/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/workspaces/second-${stamp}$`), { timeout: 15000 });
+    await expect(dialog).toBeHidden();
+  });
+
   test('unauthenticated user is redirected to login', async ({ page }) => {
     await page.goto('/create-workspace');
     await expect(page).toHaveURL(/\/login/);
