@@ -31,4 +31,4 @@ Sentry → **Insights → Uptime Monitors** → Add monitor:
 
 1. Open the issue: release (which deploy), user ID, breadcrumbs and replay show what happened.
 2. A deploy just went out and the issue is new? Roll back first, investigate after ([rollback.md](rollback.md)).
-3. `/api/health` failing? Check Neon's status and the project's compute (Neon console). If the database is up, check Vercel's runtime logs for `[health]`.
+3. `/api/health` failing? Check Neon's status and the project's compute (Neon console). If the database is up, check the app's logs on the VPS for `[health]` (`docker logs --since 1h tide-app-1`).

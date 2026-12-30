@@ -1,14 +1,21 @@
 # Runbook: rolling back a deploy
 
-Production deploys from `main`. Rolling back points the domain at an earlier deployment; nothing is rebuilt, so it takes seconds.
+Production runs on the VPS and deploys from `main` ([vps-deploy.md](vps-deploy.md)). Rolling back starts an earlier image that is already built, so it takes about a minute.
 
 ## Roll back
 
-1. Vercel → project → **Deployments**, filter **Production**.
-2. On the last good deployment: **⋯ → Instant Rollback** (or **Promote**).
+1. Find the last good commit: GitHub → Actions → **Deploy (VPS)**, branch `main`. Copy its full SHA.
+2. On the VPS, as `deploy`:
+
+   ```sh
+   cd ~/tide
+   sed -i 's|^TIDE_IMAGE=.*|TIDE_IMAGE=ghcr.io/<owner>/tide-app:<previous sha>|' .env
+   docker compose up -d --wait
+   ```
+
 3. Confirm the domain serves it: `GET /api/health` shows its commit.
 
-While rolled back, Vercel stops promoting new `main` builds automatically. When the fix is merged, promote that deployment (⋯ → Promote) to resume.
+The next push to `main` deploys that commit, so don't merge anything there until the fix is ready.
 
 ## Then fix forward
 
@@ -20,4 +27,10 @@ A rollback doesn't undo migrations. Old code usually works with a newer schema i
 
 ## Environment variable changes
 
-Changing an env var in Vercel doesn't affect running deployments. Redeploy (⋯ → Redeploy) the current production deployment to apply it, and to undo a bad change, set the old value and redeploy again.
+The app reads `~/tide/.env.production` when its container starts. After a change, or to undo one, edit the file and recreate the containers:
+
+```sh
+cd ~/tide && docker compose up -d --wait --force-recreate
+```
+
+`NEXT_PUBLIC_*` values are built into the image, so those need a new deploy (Actions → Deploy (VPS) → Run workflow).

@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { runCleanup, sendDailyDigests, sendDueSoonReminders, sendTrialNotices } from '@/lib/jobs';
 
 export const dynamic = 'force-dynamic';
-// Plenty for these set-based statements; well under Hobby's function limit.
+// Plenty for these set-based statements.
 export const maxDuration = 60;
 
 function authorized(request: Request) {

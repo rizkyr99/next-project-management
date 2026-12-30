@@ -19,6 +19,9 @@ import { makePro } from './helpers/plan';
  */
 test.skip(!process.env.MARKETING_SHOTS, 'Set MARKETING_SHOTS=1 to regenerate the landing page screenshots.');
 
+// In order: the share cards are made from the screenshots.
+test.describe.configure({ mode: 'serial' });
+
 const OUT = path.join(__dirname, '..', 'public', 'marketing');
 const stamp = `${Date.now()}`;
 

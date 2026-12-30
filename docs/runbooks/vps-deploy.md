@@ -20,7 +20,7 @@ browser ─HTTPS─▶ kaya-caddy-1 ─┬─▶ api:3000               (Kaya, ~
 | Piece | Where |
 |---|---|
 | `app`: the Next.js standalone server (`Dockerfile`) | the instance's folder, joined to Kaya's `kaya_default` network as `<folder>-app` |
-| `cron`: calls `/api/cron/daily` at 08:00 UTC (`scripts/cron-daily.mjs`) | the instance's folder, replaces Vercel Cron |
+| `cron`: calls `/api/cron/daily` at 08:00 UTC (`scripts/cron-daily.mjs`) | the instance's folder |
 | HTTPS | Kaya's Caddy, which imports `~/kaya/sites/*.caddy`; each deploy writes `<folder>.caddy` there |
 | Image | `ghcr.io/<owner>/tide-app:<sha>`, built by `.github/workflows/deploy-vps.yml` |
 | Uploads | Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set, else the `<folder>_uploads` volume |
@@ -89,8 +89,13 @@ sed -i 's|^TIDE_IMAGE=.*|TIDE_IMAGE=ghcr.io/<owner>/tide-app:<previous sha>|' .e
 docker compose up -d --wait
 ```
 
-The Vercel project is paused, not deleted: resuming it and pointing the DNS
-record back at Vercel is the fallback if the VPS itself is down.
+The next push to `main` deploys that commit again, so merge the fix first.
+
+There is no standby host: the Vercel project was deleted on 2026-12-30. If the
+VPS itself is lost, set up a new server with the Kaya stack, follow the
+one-time setup above there, and point the DNS record at it. The daily job
+comes with it, because `cron` is part of the same `compose.yaml`. The database
+(Neon) and uploads (Vercel Blob) don't live on the VPS.
 
 ## Taking an instance off the shared Caddy
 
