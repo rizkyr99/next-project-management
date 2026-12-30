@@ -5,7 +5,7 @@ import { HomeContent } from './_components/home-content';
 export const metadata: Metadata = {
   title: { absolute: 'Tide: project management for studios and agencies' },
   description:
-    'Run client projects without the email chains. Flat monthly workspace pricing, five project views, built-in client approvals, and native OAuth 2.1 MCP for AI agents.',
+    'Run client projects without the email chains. Flat monthly workspace pricing, six project views, milestones, built-in client approvals, and native OAuth 2.1 MCP for AI agents.',
   alternates: { canonical: '/' },
 };
 

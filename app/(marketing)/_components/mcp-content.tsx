@@ -85,7 +85,7 @@ gemini mcp add --scope user --transport http tide https://your-tide-domain/api/m
             <p className='text-xs font-semibold uppercase tracking-wider text-primary'>{t.workflowsEyebrow}</p>
             <h2 className='font-display text-3xl font-bold tracking-[-0.03em] sm:text-4xl'>{t.workflowsTitle}</h2>
           </div>
-          <div className='mt-10 grid gap-6 md:grid-cols-3'>
+          <div className='mt-10 grid gap-6 md:grid-cols-2'>
             {t.examples.map((ex) => (
               <div key={ex.prompt} className='flex flex-col justify-between rounded-xl border bg-card p-6'>
                 <div>
