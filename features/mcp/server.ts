@@ -35,7 +35,7 @@ import { PRIORITIES, PRIORITY_RANK } from '@/features/tasks/priority';
 import { dueGroupInZone, isValidTimeZone } from '@/features/tasks/due-groups';
 import { searchWorkspaceForUser } from '@/features/search/query';
 import { MAX_DESCRIPTION_LENGTH } from '@/features/tasks/schema';
-import { MAX_MILESTONES_PER_PROJECT } from '@/features/milestones/schema';
+import { insertMilestone, MILESTONE_LIMIT_MESSAGE } from '@/features/milestones/create';
 import { planGateProblem } from '@/lib/subscription';
 import { formatTaskId, parseTaskIdentifier } from '@/features/tasks/identifier';
 import { insertActivity } from '@/lib/activity';
@@ -85,7 +85,10 @@ async function runTool(fn: () => Promise<CallToolResult>): Promise<CallToolResul
     if (error instanceof ColumnRuleError) return fail(error.message);
     if (error instanceof z.ZodError) return fail(error.issues[0]?.message ?? 'Invalid arguments.');
     // Something it pointed at (a milestone, label or column) was deleted meanwhile.
-    if (isForeignKeyViolation(error)) return fail('Something this refers to was just deleted. Look it up again and retry.');
+    if (isForeignKeyViolation(error)) return fail(
+        'Something this refers to (a milestone, label or column) was just deleted. Part of the change may already be saved: ' +
+          'check the current state (for example with get_task or list_tasks) before retrying.',
+      );
     console.error('[mcp] tool error:', error);
     return fail('Internal error while executing tool.');
   }
@@ -1606,14 +1609,8 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           if (!name) return fail('action="create" requires name.');
           const gated = await planGateProblem(ctx.workspace.id, 'milestones');
           if (gated) return fail(gated);
-          const [{ n }] = await db.select({ n: count() }).from(milestone).where(eq(milestone.projectId, ctx.project.id));
-          if (n >= MAX_MILESTONES_PER_PROJECT) {
-            return fail(`A project can have up to ${MAX_MILESTONES_PER_PROJECT} milestones.`);
-          }
-          const [created] = await db
-            .insert(milestone)
-            .values({ projectId: ctx.project.id, name, dueDate: dueDate ?? null })
-            .returning({ id: milestone.id, name: milestone.name, dueDate: milestone.dueDate });
+          const created = await insertMilestone(ctx.project.id, name, dueDate ?? null);
+          if (!created) return fail(MILESTONE_LIMIT_MESSAGE);
           return ok({ milestone: created });
         }
 
@@ -2127,7 +2124,14 @@ export function createTideMcpServer(actor: McpActor): McpServer {
           where = eq(task.statusId, args.fromStatusId!);
         }
         const targets = await db
-          .select({ id: task.id, number: task.number, title: task.title, statusId: task.statusId, startDate: task.startDate })
+          .select({
+            id: task.id,
+            number: task.number,
+            title: task.title,
+            statusId: task.statusId,
+            startDate: task.startDate,
+            milestoneId: task.milestoneId,
+          })
           .from(task)
           .where(and(eq(task.projectId, ctx.project.id), where))
           .orderBy(asc(task.order))
@@ -2241,20 +2245,28 @@ export function createTideMcpServer(actor: McpActor): McpServer {
         }
         for (const taskId of addAssignees.length > 0 ? ids : []) await followQuietly(taskId, addAssignees);
 
-        // One history entry per task whose column changed (the main change on the board).
+        // History: one entry per task whose column changed, and one per task
+        // whose milestone changed (as update_task logs them).
         const moved = args.statusId ? targets.filter((t) => t.statusId !== args.statusId) : [];
-        if (moved.length > 0) {
+        const regrouped = args.milestoneId !== undefined ? targets.filter((t) => t.milestoneId !== args.milestoneId) : [];
+        if (moved.length > 0 || regrouped.length > 0) {
           try {
-            await db.insert(activityLog).values(
-              moved.map((t) => ({
-                workspaceId: ctx.workspace.id,
-                actorId: actor.userId,
-                action: 'task.status_changed',
-                projectId: ctx.project.id,
-                taskId: t.id,
-                metadata: { taskTitle: t.title },
-              })),
-            );
+            const [named] =
+              regrouped.length > 0 && args.milestoneId
+                ? await db.select({ name: milestone.name }).from(milestone).where(eq(milestone.id, args.milestoneId)).limit(1)
+                : [];
+            const entry = (t: (typeof targets)[number], action: string, extra: Record<string, string> = {}) => ({
+              workspaceId: ctx.workspace.id,
+              actorId: actor.userId,
+              action,
+              projectId: ctx.project.id,
+              taskId: t.id,
+              metadata: { taskTitle: t.title, ...extra },
+            });
+            await db.insert(activityLog).values([
+              ...moved.map((t) => entry(t, 'task.status_changed')),
+              ...regrouped.map((t) => entry(t, 'task.milestone_changed', { milestoneName: named?.name ?? '' })),
+            ]);
           } catch (error) {
             console.error('[mcp] bulk activity insert failed:', error);
           }

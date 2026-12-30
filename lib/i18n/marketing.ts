@@ -329,7 +329,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Built-in OAuth 2.1 MCP server',
       mcpTitle: 'Manage projects directly from Claude, Gemini, Cursor or Antigravity',
       mcpBody:
-        'Connect your AI agents to Tide with standard OAuth login and 23 scoped tools to find your tasks, create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
+        'Connect your AI agents to Tide with standard OAuth login and 24 scoped tools to find your tasks, create sprints, update statuses, toggle checklists and comment on tasks like NP-12.',
       mcpCta: 'Explore Tide MCP',
       pricingHeading: 'Pricing',
       pricingSubtitle: `Start with ${TRIAL_DAYS} days of Studio, no card. Then stay on Free for a team of three, or choose a flat monthly plan from $${PRO.priceMonthly}/month with no per-seat fees.`,
@@ -523,7 +523,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           outcome: 'Updates the board and audit trail without ever leaving your editor.',
         },
       ],
-      toolsEyebrow: '23 built-in tools',
+      toolsEyebrow: '24 built-in tools',
       toolsTitle: 'Full project lifecycle over Streamable HTTP',
       tools: [
         { name: 'list_workspaces', desc: 'Discover workspaces the signed-in user belongs to.' },
@@ -859,7 +859,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       mcpEyebrow: 'Server MCP OAuth 2.1 bawaan',
       mcpTitle: 'Kelola proyek langsung dari Claude, Gemini, Cursor, atau Antigravity',
       mcpBody:
-        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 23 tool terproteksi untuk mencari tugas Anda, membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
+        'Hubungkan agen AI Anda ke Tide lewat login OAuth standar dengan 24 tool terproteksi untuk mencari tugas Anda, membuat sprint, memperbarui status, mencentang checklist, dan mengomentari tugas seperti NP-12.',
       mcpCta: 'Pelajari Tide MCP',
       pricingHeading: 'Harga',
       pricingSubtitle: `Mulai dengan ${TRIAL_DAYS} hari coba Studio gratis tanpa kartu. Setelah itu tetap di Free untuk tim hingga 3 orang, atau pilih paket flat mulai Rp ${PRO.priceMonthlyIdr.toLocaleString('id-ID')}/bulan tanpa biaya per orang.`,
@@ -1053,7 +1053,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
           outcome: 'Memperbarui board dan catatan tim tanpa pernah keluar dari editor kode Anda.',
         },
       ],
-      toolsEyebrow: '23 tool bawaan',
+      toolsEyebrow: '24 tool bawaan',
       toolsTitle: 'Siklus proyek lengkap lewat Streamable HTTP',
       tools: [
         { name: 'list_workspaces', desc: 'Melihat daftar workspace yang diikuti pengguna.' },
