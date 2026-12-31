@@ -13,6 +13,9 @@ vi.mock('@/lib/subscription', () => ({ planGateProblem: vi.fn(async () => null) 
 vi.mock('@/db/drizzle', () => ({ db }));
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: vi.fn() } } }));
 vi.mock('@/lib/activity', () => ({ insertActivity: vi.fn() }));
+const deleteFiles = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/storage', () => ({ deleteFiles }));
+vi.mock('next/server', () => ({ after: (fn: () => unknown) => fn() }));
 
 import { auth } from '@/lib/auth';
 import { insertActivity } from '@/lib/activity';
@@ -297,41 +300,55 @@ describe('setProjectShareLink (C4)', () => {
 });
 
 describe('deleteProject', () => {
-  function captureDelete() {
-    const where = vi.fn(async () => undefined);
-    db.delete.mockImplementation(() => ({ where }));
-    return where;
-  }
+  /** Queues the transaction's results: the deleted files, then the deleted project. */
+  const deletes = (files: string[], archivedAt: Date | null = null) => {
+    db.delete.mockImplementation(() => chain([]));
+    // The project's lock comes first.
+    db.batch.mockResolvedValue([[{ id: PROJECT_ID }], files.map((storageKey) => ({ storageKey })), [{ archivedAt }]]);
+    deleteFiles.mockResolvedValue(undefined);
+  };
 
   it('refuses plain members', async () => {
     db.select.mockReturnValue(chain(access('member')));
-    const where = captureDelete();
+    deletes([]);
+    db.batch.mockClear();
     const result = await deleteProject({ projectId: PROJECT_ID });
     expect(result).toEqual({ error: 'Not found.' });
-    expect(where).not.toHaveBeenCalled();
+    expect(db.batch).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  it('lets admins delete, logs it and redirects to the workspace home', async () => {
+  it('lets admins delete it with its files, logs it and redirects to the workspace home', async () => {
     db.select.mockReturnValue(chain(access('admin')));
-    const where = captureDelete();
+    deletes(['files/a', 'files/b']);
 
     await deleteProject({ projectId: PROJECT_ID });
 
-    expect(where).toHaveBeenCalledOnce();
+    expect(db.batch).toHaveBeenCalled();
+    expect(deleteFiles).toHaveBeenCalledWith(['files/a', 'files/b']);
     expect(insertActivity).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'project.deleted', metadata: { projectName: 'Old name' } }),
     );
     expect(redirect).toHaveBeenCalledWith('/workspaces/acme');
   });
 
-  it('reports a failure without redirecting', async () => {
+  it('goes back to the Archived page after deleting an archived project', async () => {
+    db.select.mockReturnValue(chain(access('owner')));
+    deletes([], new Date());
+    await deleteProject({ projectId: PROJECT_ID });
+    expect(redirect).toHaveBeenCalledWith('/workspaces/acme/archived');
+  });
+
+  it('reports a failure without redirecting or touching files', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     db.select.mockReturnValue(chain(access('owner')));
-    db.delete.mockImplementation(() => ({ where: async () => { throw new Error('db down'); } }));
+    deletes(['files/a']);
+    db.batch.mockRejectedValue(new Error('db down'));
+    deleteFiles.mockClear();
 
     const result = await deleteProject({ projectId: PROJECT_ID });
     expect(result).toEqual({ error: 'Failed to delete project.' });
+    expect(deleteFiles).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
   });
 });

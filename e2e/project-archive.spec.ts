@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { registerAndLogin } from './helpers/auth';
+import { reserveTaskNumbers, testDb } from './helpers/db';
 
 /** B7 project details, and B6 archive / restore (header, sidebar, Archived page, Undo). */
 test('project details, then archive and restore a project', async ({ page }) => {
@@ -78,4 +81,39 @@ test('project details, then archive and restore a project', async ({ page }) => 
   await page.goto(projectUrl);
   await expect(page.getByRole('heading', { level: 1, name: 'Brand refresh' })).toBeVisible();
   await expect(page.getByText('This project is archived')).toHaveCount(0);
+
+  // An archived project can be deleted for good from the Archived page, uploaded files included.
+  await page.getByRole('button', { name: 'Project options' }).click();
+  await page.getByRole('menuitem', { name: 'Archive project' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'This project is archived' })).toBeVisible({ timeout: 15000 });
+  const projectId = projectUrl.split('/').pop()!;
+  const sql = await testDb();
+  const [status] = await sql`select id from task_status where project_id = ${projectId} limit 1`;
+  const [{ id: userId }] = await sql`select id from "user" where email = ${`arc+${s}@example.com`}`;
+  const taskId = crypto.randomUUID();
+  const n = await reserveTaskNumbers(sql, projectId, 1);
+  await sql`insert into task (id, number, title, "order", project_id, status_id) values (${taskId}, ${n}, 'Logo', 1, ${projectId}, ${status.id})`;
+  const png = readFileSync(path.join(__dirname, 'fixtures', 'screenshot.png'));
+  const uploaded = await page.request.post('/api/uploads', {
+    headers: { Origin: new URL(projectUrl).origin },
+    multipart: { taskId, file: { name: 'logo.png', mimeType: 'image/png', buffer: png } },
+  });
+  expect(uploaded.ok()).toBe(true);
+  const [file] = await sql`select storage_key from attachment where project_id = ${projectId} and uploaded_by_id = ${userId}`;
+  const onDisk = path.join(process.cwd(), '.data', 'uploads', file.storage_key);
+  expect(existsSync(onDisk)).toBe(true);
+
+  await page.goto(`/workspaces/arc-${s}/archived`);
+  await archivedList.getByRole('button', { name: 'Delete Brand refresh' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Delete project' });
+  await expect(confirm).toContainText('can\'t be undone');
+  await confirm.getByLabel(/Type .* to confirm/).fill('Brand refresh');
+  await confirm.getByRole('button', { name: 'Delete project' }).click();
+  await expect(page.getByText('Nothing archived')).toBeVisible({ timeout: 15000 });
+  await expect(page).toHaveURL(new RegExp(`/workspaces/arc-${s}/archived$`));
+  expect(await sql`select id from project where id = ${projectId}`).toHaveLength(0);
+  await expect.poll(() => existsSync(onDisk)).toBe(false);
+  // The page still works after its dialog is gone.
+  await sidebar.getByRole('link', { name: 'Getting started' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Getting started' })).toBeVisible({ timeout: 15000 });
 });

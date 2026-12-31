@@ -4,6 +4,7 @@ import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
 import { stat } from 'node:fs/promises';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { isForeignKeyViolation } from './db-errors';
 
 /**
  * Where uploaded files live.
@@ -73,6 +74,46 @@ export async function deleteFile(key: string) {
   const m = mode();
   if (m === 'blob') await del(key);
   else if (m === 'local') await rm(localPath(key), { force: true });
+}
+
+/**
+ * Deletes many files, a few hundred per request. One that's already gone is
+ * fine. A failed request is tried 3 times and doesn't stop the others; if any
+ * files are left in the end, this throws and says which.
+ */
+export async function deleteFiles(keys: string[], retryDelayMs = 500) {
+  const m = mode();
+  if (m === 'off') return;
+  const left: string[] = [];
+  let cause: unknown;
+  for (let i = 0; i < keys.length; i += 200) {
+    const some = keys.slice(i, i + 200);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        if (m === 'blob') await del(some);
+        else await Promise.all(some.map((key) => rm(localPath(key), { force: true })));
+        break;
+      } catch (error) {
+        cause = error;
+        if (attempt === 3) {
+          left.push(...some);
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt));
+      }
+    }
+  }
+  if (left.length > 0) throw new Error(`Could not delete ${left.length} stored files: ${left.join(', ')}`, { cause });
+}
+
+/**
+ * For when saving an uploaded file's row fails. If the database refused it
+ * because its task or project was just deleted, nothing points at the file, so
+ * it's removed. Any other error leaves it: the row may have been saved.
+ */
+export async function removeRefusedFile(error: unknown, key: string) {
+  if (!isForeignKeyViolation(error)) return;
+  await deleteFile(key).catch((e) => console.error('[storage] could not remove a refused upload:', key, e));
 }
 
 /**
