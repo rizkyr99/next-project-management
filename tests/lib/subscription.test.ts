@@ -34,6 +34,8 @@ describe('trials (E2)', () => {
     expect(planState(null, inDays(3), NOW)).toEqual({
       plan: 'studio',
       paid: false,
+      paidWith: null,
+      prepaid: null,
       overridden: false,
       overrideEndsAt: null,
       overrideNote: null,
@@ -44,12 +46,38 @@ describe('trials (E2)', () => {
     expect(planState(null, null, NOW)).toMatchObject({ plan: 'free', onTrial: false, overridden: false });
   });
 
+  it('turns prepaid plans on until the grace days are over', () => {
+    const pro = (days: number) => ({ plan: 'pro', endsAt: inDays(days) });
+    expect(planState(null, null, NOW, null, pro(10))).toMatchObject({
+      plan: 'pro',
+      paid: true,
+      paidWith: 'prepaid',
+      prepaid: { plan: 'pro', endsAt: inDays(10) },
+    });
+    expect(planState(null, null, NOW, null, pro(-2))).toMatchObject({ plan: 'pro', paidWith: 'prepaid' });
+    expect(planState(null, null, NOW, null, pro(-3))).toMatchObject({ plan: 'free', paid: false, paidWith: null, prepaid: null });
+    // Bought during the trial: Studio stays until the trial ends, with no trial countdown.
+    expect(planState(null, inDays(3), NOW, null, pro(33))).toMatchObject({ plan: 'studio', paid: true, onTrial: false });
+    // Both ways of paying at once: the higher plan.
+    expect(planState({ status: 'active', plan: 'pro' }, null, NOW, null, { plan: 'studio', endsAt: inDays(5) })).toMatchObject({
+      plan: 'studio',
+      paidWith: 'polar',
+    });
+    expect(planState(null, null, NOW, { plan: 'studio', endsAt: null }, pro(10))).toMatchObject({
+      plan: 'studio',
+      overridden: true,
+      paid: true,
+    });
+  });
+
   it('honours permanent and time-limited admin plan overrides', () => {
     expect(
       planState(null, inDays(3), NOW, { plan: 'studio', endsAt: null, note: 'Internal workspace' }),
     ).toEqual({
       plan: 'studio',
       paid: false,
+      paidWith: null,
+      prepaid: null,
       overridden: true,
       overrideEndsAt: null,
       overrideNote: 'Internal workspace',

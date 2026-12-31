@@ -100,7 +100,7 @@ export default async function AdminOverviewPage() {
         <CardContent>
           <div className='grid gap-3 sm:grid-cols-4'>
             {[
-              { label: 'Paid (Polar)', count: paidTotal, filter: 'paid', hint: `${data.workspaces.paidPro} Pro, ${data.workspaces.paidStudio} Studio` },
+              { label: 'Paid', count: paidTotal, filter: 'paid', hint: `${data.workspaces.paidPro} Pro, ${data.workspaces.paidStudio} Studio` },
               { label: 'Overridden / Comped', count: data.workspaces.overridden, filter: 'override', hint: 'Internal, partner or promo' },
               { label: 'Active Studio trial', count: data.workspaces.trial, filter: 'trial', hint: '14-day in-app trial' },
               { label: 'Free', count: data.workspaces.free, filter: 'free', hint: 'No active sub, override, or trial' },

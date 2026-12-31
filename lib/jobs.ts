@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { deleteExpiredNotifications } from '@/lib/notifications';
 import { APP_URL, sendDailyDigestEmail, sendTrialNoticeEmail } from '@/lib/email';
 import { PLAN_DETAILS, TRIAL_REMINDER_DAYS } from '@/lib/plans';
+import { PREPAID_GRACE_DAYS } from '@/lib/prepaid';
 
 /** Reminder window. The job runs daily (Vercel Hobby crons), so look 48 h ahead. */
 export const DUE_SOON_WINDOW_HOURS = 48;
@@ -290,6 +291,7 @@ export async function sendTrialNotices(now = new Date()): Promise<TrialNoticeRes
           and w.${column} is null
           and u.email_verified
           and not coalesce(s.status in ('active', 'trialing', 'past_due') and s.plan in ('pro', 'studio'), false)
+          and not coalesce(w.prepaid_plan in ('pro', 'studio') and w.prepaid_ends_at + make_interval(days => ${PREPAID_GRACE_DAYS}) > ${at}::timestamptz, false)
           and not coalesce(w.plan_override in ('pro', 'studio') and (w.plan_override_ends_at is null or w.plan_override_ends_at > ${at}::timestamptz), false)
         for update of w skip locked
       )
