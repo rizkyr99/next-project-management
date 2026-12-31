@@ -13,6 +13,7 @@ const storage = vi.hoisted(() => ({
   storageAvailable: vi.fn(),
   directUploadsAvailable: vi.fn(),
   saveFile: vi.fn(),
+  removeRefusedFile: vi.fn(),
   readFileStream: vi.fn(),
 }));
 vi.mock('@/lib/storage', () => storage);
@@ -72,6 +73,13 @@ describe('POST /api/uploads', () => {
     expect(key).toMatch(/^attachments\/p-1\/[0-9a-f-]{36}$/);
     expect(type).toBe('image/png');
     expect(JSON.stringify(body)).not.toContain('attachments/');
+  });
+
+  it('hands the stored file over for removal when its row is refused', async () => {
+    const refused = new Error('project is gone');
+    db.insert.mockReturnValue({ values: vi.fn().mockRejectedValue(refused) });
+    await expect(upload(form(PNG))).rejects.toBe(refused);
+    expect(storage.removeRefusedFile).toHaveBeenCalledWith(refused, storage.saveFile.mock.calls[0][0]);
   });
 
   it('refuses a task the user cannot access, before storing anything', async () => {

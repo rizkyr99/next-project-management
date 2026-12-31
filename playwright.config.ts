@@ -48,6 +48,7 @@ export default defineConfig({
     // The dev server compiles on first request; CI runners are slow to start.
     timeout: 180_000,
     // Test-only: the cron spec's secret, and the address that may open /admin.
-    env: { CRON_SECRET: E2E_CRON_SECRET, ADMIN_EMAILS: E2E_ADMIN_EMAIL },
+    // No Blob token, even if .env has one: test uploads stay on this disk.
+    env: { CRON_SECRET: E2E_CRON_SECRET, ADMIN_EMAILS: E2E_ADMIN_EMAIL, BLOB_READ_WRITE_TOKEN: '' },
   },
 });

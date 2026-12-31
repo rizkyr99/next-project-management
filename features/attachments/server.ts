@@ -6,7 +6,7 @@ import { PLAN_DETAILS } from '@/lib/plans';
 import { getWorkspacePlan } from '@/lib/subscription';
 import { sniffImageType } from '@/lib/uploads';
 import { eq, sum } from 'drizzle-orm';
-import { readFirstBytes } from '@/lib/storage';
+import { readFirstBytes, removeRefusedFile } from '@/lib/storage';
 
 /** Bytes stored for a workspace's projects, and what the workspace's plan allows. */
 export async function workspaceStorage(workspaceId: string): Promise<{ used: number; limit: number }> {
@@ -63,7 +63,11 @@ export async function recordTaskFile(
       clientVisible: ctx.role === 'guest',
     })
     .onConflictDoNothing()
-    .returning({ id: attachment.id });
+    .returning({ id: attachment.id })
+    .catch(async (error) => {
+      await removeRefusedFile(error, file.key);
+      throw error;
+    });
   if (!row) return null;
   await insertActivity({
     workspaceId: ctx.workspace.id,

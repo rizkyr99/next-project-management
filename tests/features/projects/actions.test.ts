@@ -303,7 +303,8 @@ describe('deleteProject', () => {
   /** Queues the transaction's results: the deleted files, then the deleted project. */
   const deletes = (files: string[], archivedAt: Date | null = null) => {
     db.delete.mockImplementation(() => chain([]));
-    db.batch.mockResolvedValue([files.map((storageKey) => ({ storageKey })), [{ archivedAt }]]);
+    // The project's lock comes first.
+    db.batch.mockResolvedValue([[{ id: PROJECT_ID }], files.map((storageKey) => ({ storageKey })), [{ archivedAt }]]);
     deleteFiles.mockResolvedValue(undefined);
   };
 
