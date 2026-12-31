@@ -148,8 +148,8 @@ export async function inviteUserToWorkspace(
           projectIds,
           token: hash,
           invitedByUserId: session.user.id,
+          // createdAt stays the first invitation's: Admin → Signups compares it with the sign-up.
           expiresAt: inviteExpiry(),
-          createdAt: new Date(),
         },
       });
 

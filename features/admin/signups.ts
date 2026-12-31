@@ -10,7 +10,7 @@ export interface SignupRow extends SignupProgress {
   name: string;
   email: string;
   emailVerified: boolean;
-  /** Workspaces they own. */
+  /** Workspaces they created, also after handing one over. */
   workspaces: { name: string; slug: string }[];
   /** Last change anyone made in those workspaces. */
   lastActiveAt: Date | null;
@@ -23,7 +23,8 @@ export const SIGNUPS_LIMIT = 1000;
  * People who signed up on their own in the last `days` days, with how far
  * they got, newest first. Left out: Tide's admins, and people who joined
  * through an invitation (teammates and clients) and have no workspace of
- * their own.
+ * their own. A workspace counts for whoever created it, so transferring it
+ * neither removes its creator nor credits the new owner with the setup.
  *
  * Project and task follow the setup checklist's rules: the "Getting started"
  * project every workspace comes with doesn't count.
@@ -47,14 +48,24 @@ export async function listSignups(days: SignupPeriod): Promise<SignupRow[]> {
     active_after_week: boolean;
     last_active_ms: number | null;
   }>(sql`
-    with people as (
+    with created as (
+      -- The first transfer's actor is the creator; without one, it's the owner.
+      select w.id, coalesce(t.actor_id, w.user_id) as user_id
+      from workspace w
+      left join lateral (
+        select l.actor_id from activity_log l
+        where l.workspace_id = w.id and l.action = 'member.ownership_transferred'
+        order by l.created_at
+        limit 1
+      ) t on true
+    ), people as (
       select u.id, u.name, u.email, u.email_verified, u.created_at,
-        array(select w.id from workspace w where w.user_id = u.id) as ws
+        array(select c.id from created c where c.user_id = u.id) as ws
       from "user" u
       where u.created_at >= now() - make_interval(days => ${days})
         ${notAdmin}
         and (
-          exists (select 1 from workspace w where w.user_id = u.id)
+          exists (select 1 from created c where c.user_id = u.id)
           or not (
             exists (select 1 from member m where m.user_id = u.id)
             or exists (
