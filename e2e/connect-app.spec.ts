@@ -92,9 +92,23 @@ test('connecting an app asks first, and only Allow gives it access', async ({ pa
   });
   expect(direct.status()).toBe(404);
 
+  // The same request, open in a second tab.
+  const secondTab = await page.context().newPage();
+  await secondTab.goto(page.url());
+  await secondTab.waitForLoadState('networkidle');
+
   await page.getByRole('button', { name: 'Allow' }).click();
   await expect(page.getByRole('heading', { name: 'Back in the app' })).toBeVisible();
   expect(received).toHaveLength(1);
+
+  await secondTab.getByRole('button', { name: 'Allow' }).click();
+  await expect(secondTab.getByText('This request has expired or was already answered.')).toBeVisible();
+  await expect(secondTab.getByRole('button', { name: 'Allow' })).toHaveCount(0);
+  await secondTab.close();
+  const sql = await testDb();
+  const consents = await sql`select consent_given from oauth_consent where client_id = ${clientId}`;
+  expect(consents).toEqual([{ consent_given: true }]);
+
   expect(received[0].searchParams.get('state')).toBe('state-1');
   const code = received[0].searchParams.get('code')!;
   expect(code).not.toBe(consentCode);

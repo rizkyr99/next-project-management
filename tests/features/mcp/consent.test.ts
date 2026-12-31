@@ -31,6 +31,8 @@ function pending(overrides: Partial<typeof request> = {}, app: object | null = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mockSelect.mockReturnValue(chain([]));
+  mockBatch.mockImplementation((queries: unknown[]) => Promise.all(queries));
   mockInsert.mockReturnValue(chain([]));
   mockUpdate.mockReturnValue(chain([{ id: 'v1' }]));
   mockDelete.mockReturnValue(chain([{ id: 'v1' }]));
@@ -64,7 +66,7 @@ describe('getConsentRequest', () => {
 });
 
 describe('answerConsentRequest', () => {
-  it('allow gives the app a new code and records the consent', async () => {
+  it('allow gives the app a new code and records the consent, together', async () => {
     pending();
     const url = new URL((await answerConsentRequest('old-code', 'u1', true))!);
     expect(url.searchParams.get('code')).toMatch(/^[A-Za-z0-9]{32}$/);
@@ -94,6 +96,5 @@ describe('answerConsentRequest', () => {
     mockUpdate.mockReturnValue(chain([]));
     mockDelete.mockReturnValue(chain([]));
     expect(await answerConsentRequest('old-code', 'u1', allow)).toBeNull();
-    expect(mockInsert).not.toHaveBeenCalled();
   });
 });
