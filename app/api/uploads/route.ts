@@ -3,7 +3,7 @@ import { db } from '@/db/drizzle';
 import { attachment } from '@/db/schema';
 import { requireTaskAccess, toErrorResponse } from '@/lib/authz';
 import { enforceRateLimit, RateLimitError } from '@/lib/rate-limit';
-import { directUploadsAvailable, saveFile, storageAvailable } from '@/lib/storage';
+import { directUploadsAvailable, saveFile, storageAvailable, removeRefusedFile } from '@/lib/storage';
 import {
   cleanFileName,
   fileProblem,
@@ -76,16 +76,21 @@ export async function POST(request: Request) {
     const id = crypto.randomUUID();
     const key = `attachments/${ctx.project.id}/${id}`;
     await saveFile(key, body, type);
-    await db.insert(attachment).values({
-      id,
-      projectId: ctx.project.id,
-      taskId,
-      uploadedById: ctx.session.user.id,
-      storageKey: key,
-      name: (file.name || 'image').slice(0, 255),
-      contentType: type,
-      size: file.size,
-    });
+    try {
+      await db.insert(attachment).values({
+        id,
+        projectId: ctx.project.id,
+        taskId,
+        uploadedById: ctx.session.user.id,
+        storageKey: key,
+        name: (file.name || 'image').slice(0, 255),
+        contentType: type,
+        size: file.size,
+      });
+    } catch (error) {
+      await removeRefusedFile(error, key);
+      throw error;
+    }
 
     return Response.json({ id, url: fileUrl(id), name: file.name });
   } catch (error) {

@@ -214,8 +214,11 @@ export async function deleteProject(
     const ctx = await requireProjectAccess(input.projectId, { roles: ['owner', 'admin'] });
     slug = ctx.workspace.slug;
 
-    // One transaction: the files' storage keys go with their rows.
-    const [files, [deleted]] = await db.batch([
+    // One transaction: the files' storage keys go with their rows. The project
+    // is locked first, so an upload finishing now is either in that list or
+    // refused (and then removes its own file, see removeRefusedFile).
+    const [, files, [deleted]] = await db.batch([
+      db.select({ id: project.id }).from(project).where(eq(project.id, ctx.project.id)).for('update'),
       db
         .delete(attachment)
         .where(eq(attachment.projectId, ctx.project.id))
