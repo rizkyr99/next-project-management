@@ -1,7 +1,9 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireSession, runAction } from '@/lib/authz';
+import { disconnectConnectedApp } from './connected-apps';
 import { answerConsentRequest } from './consent';
 
 const answerSchema = z.object({
@@ -17,5 +19,18 @@ export async function answerAppRequest(values: z.infer<typeof answerSchema>) {
     const returnUrl = await answerConsentRequest(consentCode, session.user.id, allow);
     // Null when it expired or was answered meanwhile, for example in another tab.
     return { returnUrl };
+  });
+}
+
+const disconnectSchema = z.object({ clientId: z.string().min(1).max(200) });
+
+/** Disconnect on the account page. Doing it twice is fine. */
+export async function disconnectApp(values: z.infer<typeof disconnectSchema>) {
+  return runAction('Failed to disconnect the app.', async () => {
+    const session = await requireSession();
+    const { clientId } = disconnectSchema.parse(values);
+    await disconnectConnectedApp(session.user.id, clientId);
+    revalidatePath('/workspaces/[workspaceSlug]/account', 'page');
+    return { success: true };
   });
 }

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, exists, gt, sql } from 'drizzle-orm';
 import { generateRandomString } from 'better-auth/crypto';
 import { db } from '@/db/drizzle';
 import { oauthApplication, oauthConsent, verification } from '@/db/schema';
@@ -57,6 +57,15 @@ async function findPending(consentCode: string, userId: string): Promise<Pending
   };
 }
 
+/**
+ * First in every transaction that changes an app's consent: Allow and
+ * Disconnect at the same moment then happen one after the other, and the
+ * later one sees what the earlier one wrote.
+ */
+export function lockConsent(userId: string, clientId: string) {
+  return db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`consent:${userId}:${clientId}`}, 0))`);
+}
+
 export async function getConsentRequest(consentCode: string, userId: string) {
   const pending = await findPending(consentCode, userId);
   if (!pending) return null;
@@ -92,9 +101,12 @@ export async function answerConsentRequest(
 
   // A new code: the old one was in our page's address.
   const code = generateRandomString(32, 'a-z', 'A-Z', '0-9');
+  const won = and(eq(verification.id, pending.id), eq(verification.identifier, code));
+  const { clientId } = pending.request;
   // One transaction, so a failed record leaves the request open to try again.
   // Only the answer that set the new code finds it, and records the consent.
-  const [updated] = await db.batch([
+  const [, updated] = await db.batch([
+    lockConsent(userId, clientId),
     db
       .update(verification)
       .set({
@@ -104,11 +116,21 @@ export async function answerConsentRequest(
       })
       .where(unanswered)
       .returning({ id: verification.id }),
+    // Replaces an earlier answer, such as a disconnect (connected-apps.ts).
+    db
+      .delete(oauthConsent)
+      .where(
+        and(
+          eq(oauthConsent.userId, userId),
+          eq(oauthConsent.clientId, clientId),
+          exists(db.select({ id: verification.id }).from(verification).where(won)),
+        ),
+      ),
     db.insert(oauthConsent).select(
       db
         .select({
           id: sql`${crypto.randomUUID()}`.as('id'),
-          clientId: sql`${pending.request.clientId}`.as('client_id'),
+          clientId: sql`${clientId}`.as('client_id'),
           userId: sql`${userId}`.as('user_id'),
           scopes: sql`${pending.request.scope.join(' ')}`.as('scopes'),
           createdAt: sql`now()`.as('created_at'),
@@ -116,7 +138,7 @@ export async function answerConsentRequest(
           consentGiven: sql`true`.as('consent_given'),
         })
         .from(verification)
-        .where(and(eq(verification.id, pending.id), eq(verification.identifier, code))),
+        .where(won),
     ),
   ]);
   if (updated.length === 0) return null;
