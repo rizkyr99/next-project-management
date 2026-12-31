@@ -29,6 +29,7 @@ interface AppSidebarProps {
     id: string;
     name: string;
     slug: string;
+    image: string | null;
     role: 'owner' | 'admin' | 'member' | 'guest';
   }[];
   projects: {

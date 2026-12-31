@@ -1,5 +1,5 @@
-import { parseAvatar } from '@/features/account/avatar';
-import { readFileStream } from '@/lib/storage';
+import { avatars } from '@/features/account/avatar';
+import { imageResponse } from '@/lib/stored-image';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,16 +10,5 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ userId: string; file: string }> }) {
   const { userId, file } = await params;
-  const avatar = parseAvatar(userId, file);
-  const stream = avatar ? await readFileStream(avatar.key) : null;
-  if (!avatar || !stream) return new Response('Not found', { status: 404 });
-  return new Response(stream, {
-    headers: {
-      'Content-Type': avatar.contentType,
-      // A new photo gets a new URL, so this one never changes.
-      'Cache-Control': 'public, max-age=31536000, immutable',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'none'; sandbox",
-    },
-  });
+  return imageResponse(avatars, userId, file);
 }

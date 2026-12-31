@@ -229,6 +229,8 @@ export const workspace = pgTable(
     name: text('name').notNull(),
     slug: text('slug').notNull().unique(),
     description: text('description'),
+    /** The logo's URL (features/workspaces/workspace-image.ts); null shows the first letter. */
+    image: text('image'),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),

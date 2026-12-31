@@ -10,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { WorkspaceAvatar } from '@/components/workspace-avatar';
 import { db } from '@/db/drizzle';
 import { member } from '@/db/schema';
 import { getSession } from '@/lib/auth-session';
@@ -145,6 +146,7 @@ export default async function InvitePage({
   return (
     <Card>
       <CardHeader>
+        <WorkspaceAvatar name={invite.workspaceName} image={invite.workspaceImage} className='mb-2 size-12 text-lg' />
         <CardTitle>Join {invite.workspaceName}</CardTitle>
         <CardDescription>
           {invite.inviterName ? (

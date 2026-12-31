@@ -50,6 +50,7 @@ export default async function WorkspaceLayout({
         id: workspace.id,
         name: workspace.name,
         slug: workspace.slug,
+        image: workspace.image,
         role: member.role,
       })
       .from(member)

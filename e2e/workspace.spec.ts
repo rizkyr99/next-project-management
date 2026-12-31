@@ -58,18 +58,23 @@ test.describe('Workspace creation', () => {
     // Same name again: a similar URL, no error to solve. The button stays off
     // while the workspace opens, so a second click can't create a third one.
     await page.goto('/create-workspace');
+    let letItOpen = () => {};
+    const held = new Promise<void>((resolve) => (letItOpen = resolve));
     await page.route(`**/workspaces/cafe-studio-${stamp}-2?*`, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await held;
       await route.continue();
     });
     await page.getByLabel('Workspace Name').fill(`Cafe Studio ${stamp}`);
     const submit = page.getByRole('button', { name: /create workspace/i });
-    const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/create-workspace'));
+    // Asking for the new workspace's page means it was created. (Waiting for the
+    // form's own response to finish can hang: the page moves on before it's read.)
+    const opening = page.waitForRequest((r) => r.url().includes(`/workspaces/cafe-studio-${stamp}-2?`));
     await submit.click();
-    await (await created).finished();
+    await opening;
     await page.waitForTimeout(500);
     await expect(page).toHaveURL(/\/create-workspace$/);
     await expect(submit).toBeDisabled();
+    letItOpen();
     await expect(page).toHaveURL(new RegExp(`/workspaces/cafe-studio-${stamp}-2$`), { timeout: 15000 });
 
     // Typed by hand and taken: say so on the field.

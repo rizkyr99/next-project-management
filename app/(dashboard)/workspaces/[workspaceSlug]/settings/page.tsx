@@ -1,5 +1,6 @@
 import { InviteMemberForm } from '@/features/workspaces/components/invite-member-form';
 import { UpdateWorkspaceForm } from '@/features/workspaces/components/update-workspace-form';
+import { WorkspaceImage } from '@/features/workspaces/components/workspace-image';
 import { MemberList } from '@/features/workspaces/components/member-list';
 import { PendingInvitesList } from '@/features/workspaces/components/pending-invites-list';
 import { DeleteWorkspaceButton } from '@/features/workspaces/components/delete-workspace-button';
@@ -56,6 +57,7 @@ export default async function WorkspaceSettingsPage({
       workspaceName: workspace.name,
       workspaceSlug: workspace.slug,
       workspaceDescription: workspace.description,
+      workspaceImage: workspace.image,
       workspaceCreatedAt: workspace.createdAt,
       role: member.role,
       memberId: member.id,
@@ -231,10 +233,16 @@ export default async function WorkspaceSettingsPage({
               <CardHeader>
                 <CardTitle>Workspace details</CardTitle>
                 <CardDescription>
-                  Update your workspace name and description.
+                  Your workspace&apos;s image, name and description.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className='space-y-6'>
+                <WorkspaceImage
+                  workspaceId={membership.workspaceId}
+                  name={membership.workspaceName}
+                  image={membership.workspaceImage}
+                  canEdit={canManage}
+                />
                 <UpdateWorkspaceForm
                   workspaceSlug={workspaceSlug}
                   defaultValues={{
