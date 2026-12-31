@@ -8,6 +8,7 @@ import { answerAppRequest } from '@/features/mcp/actions';
 export function ConsentButtons({ consentCode }: { consentCode: string }) {
   const [pending, setPending] = useState<'allow' | 'cancel' | null>(null);
   const [answer, setAnswer] = useState<'allow' | 'cancel' | null>(null);
+  const [gone, setGone] = useState(false);
 
   const respond = async (choice: 'allow' | 'cancel') => {
     setPending(choice);
@@ -18,6 +19,10 @@ export function ConsentButtons({ consentCode }: { consentCode: string }) {
         setPending(null);
         return;
       }
+      if (!result.returnUrl) {
+        setGone(true);
+        return;
+      }
       // Installed apps open outside the browser and leave this page showing.
       setAnswer(choice);
       window.location.assign(result.returnUrl);
@@ -26,6 +31,14 @@ export function ConsentButtons({ consentCode }: { consentCode: string }) {
       setPending(null);
     }
   };
+
+  if (gone) {
+    return (
+      <p role='alert' className='rounded-md border bg-muted/50 px-3 py-2 text-center text-sm'>
+        This request has expired or was already answered. To connect, go back to the app and connect again.
+      </p>
+    );
+  }
 
   if (answer) {
     return (
