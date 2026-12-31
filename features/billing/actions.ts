@@ -6,6 +6,7 @@ import { db } from '@/db/drizzle';
 import { member, subscription, workspace } from '@/db/schema';
 import { PLAN_DETAILS, type PaidPlanName } from '@/lib/plans';
 import { getProductIdForPlan, isPolarCustomerId, polar } from '@/lib/polar';
+import { prepaidOffAt } from '@/lib/prepaid';
 import { getWorkspacePlanState } from '@/lib/subscription';
 import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
@@ -51,6 +52,16 @@ export async function createCheckoutSession(workspaceSlug: string, targetPlan: P
     const state = await getWorkspacePlanState(ws.id);
     if ((state.paid || state.overridden) && state.plan === plan) {
       return { error: `This workspace is already on ${PLAN_DETAILS[plan].name}.` };
+    }
+
+    // One way of paying at a time, so nobody pays twice for the same days.
+    if (state.prepaid) {
+      const offOn = prepaidOffAt(state.prepaid.endsAt).toLocaleDateString('en-US', {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      });
+      return { error: `This workspace’s plan is prepaid and stays on until ${offOn}. You can switch to card after that.` };
     }
 
     const productId = getProductIdForPlan(plan);

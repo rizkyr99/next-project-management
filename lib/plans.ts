@@ -16,6 +16,8 @@ export interface PlanDetails {
   priceMonthly: number;
   /** Localized IDR price per workspace, per month (configured in Polar). */
   priceMonthlyIdr: number;
+  /** IDR for 12 months paid up front: the price of 10. */
+  priceYearlyIdr: number;
   /** Team members (not guests) allowed; null means unlimited. */
   maxMembers: number | null;
   /** File storage per workspace (B3). */
@@ -30,6 +32,7 @@ export const PLAN_DETAILS: Record<PlanName, PlanDetails> = {
     name: 'Free',
     priceMonthly: 0,
     priceMonthlyIdr: 0,
+    priceYearlyIdr: 0,
     maxMembers: 3,
     storageBytes: 1 * GB,
     tagline: 'For a small team getting organised',
@@ -38,6 +41,7 @@ export const PLAN_DETAILS: Record<PlanName, PlanDetails> = {
     name: 'Pro',
     priceMonthly: 9,
     priceMonthlyIdr: 99_000,
+    priceYearlyIdr: 990_000,
     maxMembers: 8,
     storageBytes: 25 * GB,
     tagline: 'Flat monthly plan for small teams',
@@ -46,6 +50,7 @@ export const PLAN_DETAILS: Record<PlanName, PlanDetails> = {
     name: 'Studio',
     priceMonthly: 19,
     priceMonthlyIdr: 249_000,
+    priceYearlyIdr: 2_490_000,
     maxMembers: null,
     storageBytes: 100 * GB,
     tagline: 'Flat monthly plan for client-facing studios',

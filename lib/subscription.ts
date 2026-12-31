@@ -14,10 +14,12 @@ import {
   type PlanName,
 } from './plans';
 import { polar } from './polar';
+import { activePrepaid, type Prepaid } from './prepaid';
 
 /**
- * Plans belong to workspaces and are billed flat per workspace via Polar
- * (client guests never count toward team member limits).
+ * Plans belong to workspaces and are billed flat per workspace: by card via
+ * Polar, or prepaid (lib/prepaid.ts). Client guests never count toward team
+ * member limits.
  * A new workspace gets a 14-day Studio trial kept in the app (no card until
  * the owner upgrades).
  */
@@ -33,8 +35,12 @@ export interface PlanOverrideInput {
 
 export interface PlanState {
   plan: PlanName;
-  /** Paying for Pro or Studio through Polar. */
+  /** Paying for Pro or Studio, through Polar or prepaid. */
   paid: boolean;
+  /** Which one, 'polar' if somehow both. */
+  paidWith: 'polar' | 'prepaid' | null;
+  /** The prepaid plan while it's on (grace days included). */
+  prepaid: Prepaid | null;
   /** Granted by an admin override (internal workspace, partner, comp). */
   overridden: boolean;
   overrideEndsAt: Date | null;
@@ -47,15 +53,22 @@ export interface PlanState {
 /**
  * Paid plan when subscribed, admin override when set & unexpired (taking the
  * higher tier if both apply), Studio while an unexpired trial lasts; otherwise Free.
+ * Prepaid time starts after the trial, so the trial's Studio stays on until then.
  */
 export function planState(
   sub: { status: string | null; plan: string | null } | null,
   trialEndsAt: Date | null,
   now = new Date(),
   override: PlanOverrideInput | null = null,
+  prepaidInput: { plan: string | null; endsAt: Date | null } | null = null,
 ): PlanState {
-  const paid = Boolean(sub?.status && PAID_STATUSES.has(sub.status) && isPaidPlan(sub.plan));
-  const paidPlan = paid && isPaidPlan(sub?.plan) ? sub.plan : null;
+  const inTrial = trialEndsAt !== null && trialEndsAt > now;
+  const polarPlan = sub?.status && PAID_STATUSES.has(sub.status) && isPaidPlan(sub.plan) ? sub.plan : null;
+  const prepaid = activePrepaid(prepaidInput?.plan ?? null, prepaidInput?.endsAt ?? null, now);
+  const prepaidPlan = prepaid && inTrial ? 'studio' : (prepaid?.plan ?? null);
+  const paidPlan =
+    polarPlan && prepaidPlan && planRank(prepaidPlan) > planRank(polarPlan) ? prepaidPlan : (polarPlan ?? prepaidPlan);
+  const paid = paidPlan !== null;
 
   const overrideActive = Boolean(
     override && isPaidPlan(override.plan) && (override.endsAt === null || override.endsAt > now),
@@ -69,16 +82,18 @@ export function planState(
     overridden = true;
   } else if (paidPlan) {
     plan = paidPlan;
-  } else if (trialEndsAt !== null && trialEndsAt > now) {
+  } else if (inTrial) {
     plan = 'studio';
   } else {
     plan = 'free';
   }
 
-  const onTrial = !paid && !overridden && trialEndsAt !== null && trialEndsAt > now;
+  const onTrial = !paid && !overridden && inTrial;
   return {
     plan,
     paid,
+    paidWith: polarPlan ? 'polar' : prepaid ? 'prepaid' : null,
+    prepaid,
     overridden,
     overrideEndsAt: overridden ? (override?.endsAt ?? null) : null,
     overrideNote: overridden ? (override?.note ?? null) : null,
@@ -101,6 +116,8 @@ export async function getWorkspacePlanState(workspaceId: string): Promise<PlanSt
       planOverride: workspace.planOverride,
       planOverrideEndsAt: workspace.planOverrideEndsAt,
       planOverrideNote: workspace.planOverrideNote,
+      prepaidPlan: workspace.prepaidPlan,
+      prepaidEndsAt: workspace.prepaidEndsAt,
     })
     .from(workspace)
     .leftJoin(subscription, eq(subscription.workspaceId, workspace.id))
@@ -111,6 +128,7 @@ export async function getWorkspacePlanState(workspaceId: string): Promise<PlanSt
     row?.trialEndsAt ?? null,
     new Date(),
     row ? { plan: row.planOverride ?? null, endsAt: row.planOverrideEndsAt ?? null, note: row.planOverrideNote ?? null } : null,
+    row ? { plan: row.prepaidPlan ?? null, endsAt: row.prepaidEndsAt ?? null } : null,
   );
 }
 
@@ -141,6 +159,8 @@ export async function planSummaryBySlug(slug: string): Promise<(PlanState & { te
       planOverride: workspace.planOverride,
       planOverrideEndsAt: workspace.planOverrideEndsAt,
       planOverrideNote: workspace.planOverrideNote,
+      prepaidPlan: workspace.prepaidPlan,
+      prepaidEndsAt: workspace.prepaidEndsAt,
       teamMembers: sql<number>`(select count(*)::int from ${member} m where m.workspace_id = ${workspace.id} and m.role <> 'guest')`,
     })
     .from(workspace)
@@ -149,11 +169,17 @@ export async function planSummaryBySlug(slug: string): Promise<(PlanState & { te
     .limit(1);
   if (!row) return null;
   return {
-    ...planState(row, row.trialEndsAt, new Date(), {
-      plan: row.planOverride ?? null,
-      endsAt: row.planOverrideEndsAt ?? null,
-      note: row.planOverrideNote ?? null,
-    }),
+    ...planState(
+      row,
+      row.trialEndsAt,
+      new Date(),
+      {
+        plan: row.planOverride ?? null,
+        endsAt: row.planOverrideEndsAt ?? null,
+        note: row.planOverrideNote ?? null,
+      },
+      { plan: row.prepaidPlan, endsAt: row.prepaidEndsAt },
+    ),
     teamMembers: row.teamMembers,
   };
 }

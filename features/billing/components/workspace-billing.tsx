@@ -21,6 +21,7 @@ import {
   type PaidPlanName,
   type PlanName,
 } from '@/lib/plans';
+import { prepaidOffAt } from '@/lib/prepaid';
 import { AlertCircle, Check } from 'lucide-react';
 import { unstable_rethrow } from 'next/navigation';
 import { useState, useTransition } from 'react';
@@ -36,6 +37,8 @@ export interface WorkspaceBillingProps {
   comped?: boolean;
   /** Optional ISO date when a time-limited complimentary plan ends. */
   compEndsOn?: string | null;
+  /** ISO date the prepaid time ends, when the plan is prepaid rather than a card subscription. */
+  prepaidUntil?: string | null;
   status: string | null;
   /** ISO date the paid period renews. */
   renewsOn: string | null;
@@ -56,9 +59,14 @@ function planDescription(
   trialEndsOn: string | null,
   comped?: boolean,
   compEndsOn?: string | null,
+  prepaidUntil?: string | null,
 ) {
   if (comped && isPaidPlan(plan)) {
     return compEndsOn ? `Complimentary access until ${longDate(compEndsOn)}.` : 'Complimentary access, with no billing.';
+  }
+  if (prepaidUntil && isPaidPlan(plan)) {
+    const offOn = longDate(prepaidOffAt(new Date(prepaidUntil)).toISOString());
+    return `Prepaid until ${longDate(prepaidUntil)}. It stays on until ${offOn}, then the workspace moves to Free; nothing is deleted.`;
   }
   if (isPaidPlan(plan)) return renewsOn ? `Renews on ${longDate(renewsOn)}.` : 'Billed monthly.';
   if (trialEndsOn) {
@@ -93,6 +101,7 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
     trialEndsOn,
     comped = false,
     compEndsOn = null,
+    prepaidUntil = null,
     status,
     renewsOn,
     teamMembers,
@@ -105,7 +114,7 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
   const [confirmPlan, setConfirmPlan] = useState<PaidPlanName | null>(null);
   const currentDetails = PLAN_DETAILS[plan];
   const free = PLAN_DETAILS.free;
-  const isBilledPlan = isPaidPlan(plan) && !comped;
+  const isBilledPlan = isPaidPlan(plan) && !comped && !prepaidUntil;
 
   const go = (action: () => Promise<{ error?: string } | undefined | void>, fallback: string, target?: PaidPlanName) =>
     startTransition(async () => {
@@ -132,7 +141,8 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
   };
   const manage = () => go(() => createPortalSession(workspaceSlug), 'Could not open the billing portal. Please try again.');
 
-  const upgradeTargets: PaidPlanName[] = plan === 'free' ? ['pro', 'studio'] : plan === 'pro' ? ['studio'] : [];
+  // Card checkout waits until the prepaid time is over (createCheckoutSession refuses it).
+  const upgradeTargets: PaidPlanName[] = prepaidUntil ? [] : plan === 'free' ? ['pro', 'studio'] : plan === 'pro' ? ['studio'] : [];
 
   return (
     <div className='space-y-6'>
@@ -158,11 +168,11 @@ export function WorkspaceBilling(props: Readonly<WorkspaceBillingProps>) {
             <div>
               <CardTitle>Current plan</CardTitle>
               <CardDescription className='mt-1'>
-                {planDescription(plan, renewsOn, trialEndsOn, comped, compEndsOn)}
+                {planDescription(plan, renewsOn, trialEndsOn, comped, compEndsOn, prepaidUntil)}
               </CardDescription>
             </div>
             <Badge variant={isPaidPlan(plan) || trialEndsOn ? 'default' : 'secondary'}>
-              {trialEndsOn ? 'Studio trial' : comped && isPaidPlan(plan) ? `${currentDetails.name} · Complimentary` : currentDetails.name}
+              {trialEndsOn ? 'Studio trial' : comped && isPaidPlan(plan) ? `${currentDetails.name} · Complimentary` : prepaidUntil ? `${currentDetails.name} · Prepaid` : currentDetails.name}
             </Badge>
           </div>
         </CardHeader>

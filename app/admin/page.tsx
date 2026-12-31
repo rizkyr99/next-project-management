@@ -13,8 +13,8 @@ export default async function AdminOverviewPage() {
   const data = await getAdminOverview();
   const paidTotal = data.workspaces.paidPro + data.workspaces.paidStudio;
   const estMrrUsd =
-    data.workspaces.paidPro * PLAN_DETAILS.pro.priceMonthly +
-    data.workspaces.paidStudio * PLAN_DETAILS.studio.priceMonthly;
+    data.workspaces.polarPro * PLAN_DETAILS.pro.priceMonthly +
+    data.workspaces.polarStudio * PLAN_DETAILS.studio.priceMonthly;
 
   return (
     <div className='space-y-6'>
@@ -63,7 +63,7 @@ export default async function AdminOverviewPage() {
           <CardContent>
             <div className='text-2xl font-semibold tabular-nums'>${estMrrUsd.toLocaleString('en-US')}</div>
             <p className='mt-1 text-xs text-muted-foreground'>
-              {data.workspaces.paidPro} Pro · {data.workspaces.paidStudio} Studio
+              {data.workspaces.polarPro} Pro · {data.workspaces.polarStudio} Studio
             </p>
           </CardContent>
         </Card>
@@ -100,7 +100,7 @@ export default async function AdminOverviewPage() {
         <CardContent>
           <div className='grid gap-3 sm:grid-cols-4'>
             {[
-              { label: 'Paid (Polar)', count: paidTotal, filter: 'paid', hint: `${data.workspaces.paidPro} Pro, ${data.workspaces.paidStudio} Studio` },
+              { label: 'Paid', count: paidTotal, filter: 'paid', hint: `${data.workspaces.paidPro} Pro, ${data.workspaces.paidStudio} Studio` },
               { label: 'Overridden / Comped', count: data.workspaces.overridden, filter: 'override', hint: 'Internal, partner or promo' },
               { label: 'Active Studio trial', count: data.workspaces.trial, filter: 'trial', hint: '14-day in-app trial' },
               { label: 'Free', count: data.workspaces.free, filter: 'free', hint: 'No active sub, override, or trial' },

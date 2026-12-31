@@ -11,6 +11,7 @@ import {
   user,
   workspace,
 } from '@/db/schema';
+import { PREPAID_GRACE_DAYS } from '@/lib/prepaid';
 import { planState, type PlanState } from '@/lib/subscription';
 import { and, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 
@@ -29,7 +30,8 @@ function clampPage(page?: number): number {
   return Math.floor(page);
 }
 
-const paidSubSql = sql`coalesce(${subscription.status} in ('active', 'trialing', 'past_due') and ${subscription.plan} in ('pro', 'studio'), false)`;
+const paidSql = sql`(coalesce(${subscription.status} in ('active', 'trialing', 'past_due') and ${subscription.plan} in ('pro', 'studio'), false)
+  or coalesce(${workspace.prepaidPlan} in ('pro', 'studio') and ${workspace.prepaidEndsAt} + make_interval(days => ${PREPAID_GRACE_DAYS}) > now(), false))`;
 const activeOverrideSql = sql`coalesce(${workspace.planOverride} in ('pro', 'studio') and (${workspace.planOverrideEndsAt} is null or ${workspace.planOverrideEndsAt} > now()), false)`;
 const activeTrialSql = sql`(${workspace.trialEndsAt} is not null and ${workspace.trialEndsAt} > now())`;
 
@@ -44,6 +46,9 @@ export interface AdminOverview {
     total: number;
     paidPro: number;
     paidStudio: number;
+    /** Subscribed by card through Polar: the monthly revenue. Prepaid plans aren't in these two. */
+    polarPro: number;
+    polarStudio: number;
     overridden: number;
     trial: number;
     free: number;
@@ -77,6 +82,8 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       total: number;
       paid_pro: number;
       paid_studio: number;
+      polar_pro: number;
+      polar_studio: number;
       overridden: number;
       trial: number;
       free: number;
@@ -84,20 +91,28 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       with states as (
         select
           w.id,
-          coalesce(s.status in ('active', 'trialing', 'past_due') and s.plan in ('pro', 'studio'), false) as is_paid,
-          s.plan as sub_plan,
+          polar.plan as polar_plan,
+          array_remove(array[
+            polar.plan,
+            case when w.prepaid_plan in ('pro', 'studio') and w.prepaid_ends_at + make_interval(days => ${PREPAID_GRACE_DAYS}) > now() then w.prepaid_plan end
+          ], null) as paid_plans,
           coalesce(w.plan_override in ('pro', 'studio') and (w.plan_override_ends_at is null or w.plan_override_ends_at > now()), false) as is_override,
           (w.trial_ends_at is not null and w.trial_ends_at > now()) as is_trial
         from workspace w
         left join subscription s on s.workspace_id = w.id
+        cross join lateral (
+          select case when s.status in ('active', 'trialing', 'past_due') and s.plan in ('pro', 'studio') then s.plan end as plan
+        ) polar
       )
       select
         count(*)::int as total,
-        count(*) filter (where is_paid and sub_plan = 'pro')::int as paid_pro,
-        count(*) filter (where is_paid and sub_plan = 'studio')::int as paid_studio,
+        count(*) filter (where 'pro' = any(paid_plans) and not 'studio' = any(paid_plans))::int as paid_pro,
+        count(*) filter (where 'studio' = any(paid_plans))::int as paid_studio,
+        count(*) filter (where polar_plan = 'pro')::int as polar_pro,
+        count(*) filter (where polar_plan = 'studio')::int as polar_studio,
         count(*) filter (where is_override)::int as overridden,
-        count(*) filter (where not is_paid and not is_override and is_trial)::int as trial,
-        count(*) filter (where not is_paid and not is_override and not is_trial)::int as free
+        count(*) filter (where cardinality(paid_plans) = 0 and not is_override and is_trial)::int as trial,
+        count(*) filter (where cardinality(paid_plans) = 0 and not is_override and not is_trial)::int as free
       from states
     `),
     db.execute<{
@@ -131,6 +146,8 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       total: Number(w?.total ?? 0),
       paidPro: Number(w?.paid_pro ?? 0),
       paidStudio: Number(w?.paid_studio ?? 0),
+      polarPro: Number(w?.polar_pro ?? 0),
+      polarStudio: Number(w?.polar_studio ?? 0),
       overridden: Number(w?.overridden ?? 0),
       trial: Number(w?.trial ?? 0),
       free: Number(w?.free ?? 0),
@@ -195,16 +212,16 @@ export async function listAdminWorkspaces(opts: {
 
   switch (filter) {
     case 'paid':
-      conditions.push(paidSubSql);
+      conditions.push(paidSql);
       break;
     case 'override':
       conditions.push(activeOverrideSql);
       break;
     case 'trial':
-      conditions.push(sql`not (${paidSubSql}) and not (${activeOverrideSql}) and ${activeTrialSql}`);
+      conditions.push(sql`not (${paidSql}) and not (${activeOverrideSql}) and ${activeTrialSql}`);
       break;
     case 'free':
-      conditions.push(sql`not (${paidSubSql}) and not (${activeOverrideSql}) and not (${activeTrialSql})`);
+      conditions.push(sql`not (${paidSql}) and not (${activeOverrideSql}) and not (${activeTrialSql})`);
       break;
     case 'all':
       break;
@@ -232,6 +249,8 @@ export async function listAdminWorkspaces(opts: {
         planOverride: workspace.planOverride,
         planOverrideEndsAt: workspace.planOverrideEndsAt,
         planOverrideNote: workspace.planOverrideNote,
+        prepaidPlan: workspace.prepaidPlan,
+        prepaidEndsAt: workspace.prepaidEndsAt,
         subscriptionPlan: subscription.plan,
         subscriptionStatus: subscription.status,
         polarCurrentPeriodEnd: subscription.polarCurrentPeriodEnd,
@@ -256,6 +275,7 @@ export async function listAdminWorkspaces(opts: {
       r.trialEndsAt,
       now,
       { plan: r.planOverride, endsAt: r.planOverrideEndsAt, note: r.planOverrideNote },
+      { plan: r.prepaidPlan, endsAt: r.prepaidEndsAt },
     );
     const source: PlanSource = state.overridden
       ? 'override'

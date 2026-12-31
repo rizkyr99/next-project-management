@@ -218,6 +218,13 @@
       "when": 1798597230672,
       "tag": "0030_milestones",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798680608366,
+      "tag": "0031_prepaid_plans",
+      "breakpoints": true
     }
   ]
 }

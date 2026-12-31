@@ -1,12 +1,13 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import { Building2, LayoutDashboard, MessageSquare, ScrollText, Users } from 'lucide-react';
+import { Building2, LayoutDashboard, MessageSquare, ScrollText, UserPlus, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const NAV_ITEMS = [
   { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true },
+  { href: '/admin/signups', label: 'Signups', icon: UserPlus, exact: false },
   { href: '/admin/workspaces', label: 'Workspaces', icon: Building2, exact: false },
   { href: '/admin/users', label: 'Users', icon: Users, exact: false },
   { href: '/admin/feedback', label: 'Feedback', icon: MessageSquare, exact: false },
