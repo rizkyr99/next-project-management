@@ -608,7 +608,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       securityPoints: [
         {
           title: 'OAuth 2.1 with PKCE (no static API keys)',
-          body: 'Agents sign in through Tide’s standard browser consent screen and receive scoped, expiring OAuth tokens.',
+          body: 'Connecting an agent opens Tide in your browser, where you see what it can do and choose Allow or Cancel. It then gets OAuth tokens that expire.',
         },
         {
           title: 'Your exact workspace permissions',
@@ -1236,7 +1236,7 @@ export const MARKETING_COPY: Record<Locale, MarketingCopy> = {
       securityPoints: [
         {
           title: 'OAuth 2.1 dengan PKCE (tanpa API key statis)',
-          body: 'Agen masuk melalui layar persetujuan browser resmi Tide dan menerima token OAuth terbatas yang memiliki masa berlaku.',
+          body: 'Saat menghubungkan agen, Tide terbuka di browser Anda: lihat apa yang bisa dilakukannya, lalu pilih izinkan atau batalkan. Agen kemudian menerima token OAuth yang memiliki masa berlaku.',
         },
         {
           title: 'Mengikuti hak akses workspace Anda',

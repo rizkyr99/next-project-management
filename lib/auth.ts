@@ -13,6 +13,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { mcp } from 'better-auth/plugins';
 import { after } from 'next/server';
+import { CONSENT_PAGE, isAwaitingConsent, parseReturnUrl } from '@/lib/oauth-consent';
 
 function mcpResourceUrl(): string | undefined {
   const raw = process.env.BETTER_AUTH_URL?.trim();
@@ -31,6 +32,8 @@ function mcpResourceUrl(): string | undefined {
 const rawMcpPlugin = mcp({
   loginPage: '/login',
   resource: mcpResourceUrl(),
+  // The types only take it here; the plugin reads its options as one object.
+  oidcConfig: { loginPage: '/login', consentPage: CONSENT_PAGE },
 });
 const mcpPlugin = {
   ...rawMcpPlugin,
@@ -59,14 +62,50 @@ export const auth = betterAuth({
   advanced: {
     ipAddress: { ipAddressHeaders: ['x-real-ip', 'x-forwarded-for'] },
   },
-  // I11: a profile photo is only ever set by our upload action, which
-  // checks the image and who uploaded it. Better Auth's own update-user
-  // endpoint can't set one (it would take any URL, including someone
-  // else's photo).
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      // I11: a profile photo is only ever set by our upload action, which
+      // checks the image and who uploaded it. Better Auth's own update-user
+      // endpoint can't set one (it would take any URL, including someone
+      // else's photo).
       if (ctx.path === '/update-user' && ctx.body && typeof ctx.body === 'object' && 'image' in ctx.body) {
         throw new APIError('BAD_REQUEST', { message: 'Change your photo from your account page.' });
+      }
+
+      // Connecting an app over MCP always asks first. Better Auth only asks
+      // when the app itself requests it, so the app could skip the question.
+      if (ctx.path === '/mcp/authorize') {
+        return { context: { query: { prompt: 'consent' } } };
+      }
+      // The page answers through features/mcp/actions.ts. Better Auth's own
+      // endpoint doesn't check who is answering.
+      if (ctx.path === '/oauth2/consent') {
+        throw new APIError('NOT_FOUND');
+      }
+      // Better Auth would exchange a code nobody has allowed yet: that code is
+      // in the consent page's address.
+      if (ctx.path === '/mcp/token') {
+        const code: unknown = ctx.body instanceof FormData ? ctx.body.get('code') : ctx.body?.code;
+        if (code) {
+          // The endpoint turns whatever it gets into a string, so do the same.
+          const stored = await ctx.context.internalAdapter.findVerificationValue(String(code));
+          if (stored && isAwaitingConsent(stored.value)) {
+            throw new APIError('BAD_REQUEST', {
+              error: 'invalid_grant',
+              error_description: 'The user has not allowed this app yet',
+            });
+          }
+        }
+      }
+      if (ctx.path === '/mcp/register') {
+        const uris: unknown = ctx.body?.redirect_uris;
+        // Stored as one comma-separated text, so a comma would make two.
+        if (Array.isArray(uris) && uris.some((uri) => typeof uri !== 'string' || uri.includes(',') || !parseReturnUrl(uri))) {
+          throw new APIError('BAD_REQUEST', {
+            error: 'invalid_redirect_uri',
+            error_description: 'This redirect URI is not allowed',
+          });
+        }
       }
     }),
   },

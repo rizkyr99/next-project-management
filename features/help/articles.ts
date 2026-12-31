@@ -224,7 +224,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
       {
         heading: 'How Tide MCP works',
         paragraphs: [
-          'Tide includes a hosted OAuth 2.1 Remote MCP server at /api/mcp using Streamable HTTP. Your AI client opens a standard Tide browser sign-in and consent prompt, so you never have to copy static API keys.',
+          'Tide includes a hosted OAuth 2.1 Remote MCP server at /api/mcp using Streamable HTTP. Your AI client opens Tide in your browser: sign in, check what the app will be able to do, and choose Allow. You never have to copy static API keys.',
           'All 24 built-in tools run with your exact Tide workspace permissions and respect client guest boundaries and internal tasks.',
         ],
       },
@@ -408,7 +408,7 @@ const HELP_ARTICLES_ID: HelpArticle[] = [
       {
         heading: 'Cara kerja Tide MCP',
         paragraphs: [
-          'Tide menyediakan server Remote MCP OAuth 2.1 bawaan di /api/mcp menggunakan Streamable HTTP. Klien AI Anda akan membuka halaman login dan izin resmi Tide di browser, sehingga Anda tidak perlu menyalin API key statis.',
+          'Tide menyediakan server Remote MCP OAuth 2.1 bawaan di /api/mcp menggunakan Streamable HTTP. Klien AI Anda akan membuka Tide di browser: masuk, periksa apa yang bisa dilakukan aplikasi itu, lalu pilih Allow. Anda tidak perlu menyalin API key statis.',
           'Seluruh 24 tool bawaan berjalan sesuai hak akses workspace Anda dan tetap mematuhi batasan tamu klien serta tugas internal.',
         ],
       },
