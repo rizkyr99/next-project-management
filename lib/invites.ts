@@ -14,6 +14,7 @@ const inviteFields = {
   workspaceId: workspace.id,
   workspaceName: workspace.name,
   workspaceSlug: workspace.slug,
+  workspaceImage: workspace.image,
   inviterName: user.name,
 };
 
@@ -28,6 +29,7 @@ export type InviteRow = {
   workspaceId: string;
   workspaceName: string;
   workspaceSlug: string;
+  workspaceImage: string | null;
   inviterName: string | null;
 };
 
