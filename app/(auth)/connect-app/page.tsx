@@ -15,6 +15,7 @@ export const metadata: Metadata = { title: 'Allow this app?', robots: { index: f
 
 const CAN = [
   'See the workspaces, projects, tasks and comments you can see',
+  'See the names, email addresses and roles of the people in them',
   'Create, change and move projects and tasks, and comment as you',
   'Delete tasks, columns, labels and milestones where your role allows it',
 ];

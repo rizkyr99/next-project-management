@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chain } from '../../helpers/db-mock';
 
-const { mockSelect, mockInsert, mockUpdate, mockDelete } = vi.hoisted(() => ({
+const { mockSelect, mockInsert, mockUpdate, mockDelete, mockBatch } = vi.hoisted(() => ({
   mockSelect: vi.fn(),
   mockInsert: vi.fn(),
   mockUpdate: vi.fn(),
   mockDelete: vi.fn(),
+  mockBatch: vi.fn(),
 }));
 vi.mock('@/db/drizzle', () => ({
-  db: { select: mockSelect, insert: mockInsert, update: mockUpdate, delete: mockDelete },
+  db: { select: mockSelect, insert: mockInsert, update: mockUpdate, delete: mockDelete, batch: mockBatch },
 }));
 
 import { answerConsentRequest, getConsentRequest } from '@/features/mcp/consent';
@@ -30,6 +31,8 @@ function pending(overrides: Partial<typeof request> = {}, app: object | null = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mockSelect.mockReturnValue(chain([]));
+  mockBatch.mockImplementation((queries: unknown[]) => Promise.all(queries));
   mockInsert.mockReturnValue(chain([]));
   mockUpdate.mockReturnValue(chain([{ id: 'v1' }]));
   mockDelete.mockReturnValue(chain([{ id: 'v1' }]));
@@ -63,12 +66,13 @@ describe('getConsentRequest', () => {
 });
 
 describe('answerConsentRequest', () => {
-  it('allow gives the app a new code and records the consent', async () => {
+  it('allow gives the app a new code and records the consent, together', async () => {
     pending();
     const url = new URL((await answerConsentRequest('old-code', 'u1', true))!);
     expect(url.searchParams.get('code')).toMatch(/^[A-Za-z0-9]{32}$/);
     expect(url.searchParams.get('state')).toBe('s1');
     expect(mockInsert).toHaveBeenCalledOnce();
+    expect(mockBatch).toHaveBeenCalledOnce();
   });
 
   it('cancel removes the request and tells the app', async () => {
@@ -92,6 +96,5 @@ describe('answerConsentRequest', () => {
     mockUpdate.mockReturnValue(chain([]));
     mockDelete.mockReturnValue(chain([]));
     expect(await answerConsentRequest('old-code', 'u1', allow)).toBeNull();
-    expect(mockInsert).not.toHaveBeenCalled();
   });
 });

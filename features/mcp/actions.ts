@@ -1,7 +1,7 @@
 'use server';
 
 import { z } from 'zod';
-import { AuthzError, requireSession, runAction } from '@/lib/authz';
+import { requireSession, runAction } from '@/lib/authz';
 import { answerConsentRequest } from './consent';
 
 const answerSchema = z.object({
@@ -15,9 +15,7 @@ export async function answerAppRequest(values: z.infer<typeof answerSchema>) {
     const session = await requireSession();
     const { consentCode, allow } = answerSchema.parse(values);
     const returnUrl = await answerConsentRequest(consentCode, session.user.id, allow);
-    if (!returnUrl) {
-      throw new AuthzError('This request has expired. Go back to the app and connect again.');
-    }
+    // Null when it expired or was answered meanwhile, for example in another tab.
     return { returnUrl };
   });
 }
