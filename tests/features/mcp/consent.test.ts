@@ -9,7 +9,7 @@ const { mockSelect, mockInsert, mockUpdate, mockDelete, mockBatch } = vi.hoisted
   mockBatch: vi.fn(),
 }));
 vi.mock('@/db/drizzle', () => ({
-  db: { select: mockSelect, insert: mockInsert, update: mockUpdate, delete: mockDelete, batch: mockBatch },
+  db: { select: mockSelect, insert: mockInsert, update: mockUpdate, delete: mockDelete, batch: mockBatch, execute: () => chain([]) },
 }));
 
 import { answerConsentRequest, getConsentRequest } from '@/features/mcp/consent';

@@ -57,6 +57,15 @@ async function findPending(consentCode: string, userId: string): Promise<Pending
   };
 }
 
+/**
+ * First in every transaction that changes an app's consent: Allow and
+ * Disconnect at the same moment then happen one after the other, and the
+ * later one sees what the earlier one wrote.
+ */
+export function lockConsent(userId: string, clientId: string) {
+  return db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`consent:${userId}:${clientId}`}, 0))`);
+}
+
 export async function getConsentRequest(consentCode: string, userId: string) {
   const pending = await findPending(consentCode, userId);
   if (!pending) return null;
@@ -96,7 +105,8 @@ export async function answerConsentRequest(
   const { clientId } = pending.request;
   // One transaction, so a failed record leaves the request open to try again.
   // Only the answer that set the new code finds it, and records the consent.
-  const [updated] = await db.batch([
+  const [, updated] = await db.batch([
+    lockConsent(userId, clientId),
     db
       .update(verification)
       .set({

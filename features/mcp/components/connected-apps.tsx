@@ -23,7 +23,7 @@ const formatDate = (date: Date) =>
 
 function where({ kind, label }: ReturnDestination) {
   if (kind === 'website') return label;
-  return kind === 'device' ? 'On a computer' : `Installed app (${label})`;
+  return kind === 'device' ? `On a computer (${label})` : `Installed app (${label})`;
 }
 
 export function ConnectedApps({ apps }: Readonly<{ apps: ConnectedApp[] }>) {
