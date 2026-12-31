@@ -103,12 +103,17 @@ export async function answerConsentRequest(
     .returning({ id: verification.id });
   if (updated.length === 0) return null;
 
-  await db.insert(oauthConsent).values({
-    id: crypto.randomUUID(),
-    clientId: pending.request.clientId,
-    userId,
-    scopes: pending.request.scope.join(' '),
-    consentGiven: true,
-  });
+  // Replaces an earlier answer, such as a disconnect (connected-apps.ts).
+  const { clientId } = pending.request;
+  await db.batch([
+    db.delete(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId))),
+    db.insert(oauthConsent).values({
+      id: crypto.randomUUID(),
+      clientId,
+      userId,
+      scopes: pending.request.scope.join(' '),
+      consentGiven: true,
+    }),
+  ]);
   return buildReturnUrl(pending.request, { code });
 }

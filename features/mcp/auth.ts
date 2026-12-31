@@ -1,7 +1,7 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db/drizzle';
-import { user as userTable } from '@/db/schema';
+import { oauthConsent, user as userTable } from '@/db/schema';
 import { auth } from '@/lib/auth';
 
 export interface McpActor {
@@ -40,7 +40,8 @@ function requestOrigin(req: Request): string {
  * Validates the Bearer OAuth access token issued by Better Auth's mcp() plugin.
  *
  * Better Auth 1.4.10's `getMcpSession` does not enforce `accessTokenExpiresAt`,
- * so we explicitly verify token expiry and confirm the user still exists.
+ * so we explicitly verify token expiry and confirm the user still exists and
+ * hasn't disconnected the app (features/mcp/connected-apps.ts).
  */
 export async function authenticateMcpRequest(req: Request): Promise<McpActor | null> {
   const authHeader = req.headers.get('authorization');
@@ -65,7 +66,17 @@ export async function authenticateMcpRequest(req: Request): Promise<McpActor | n
       image: userTable.image,
     })
     .from(userTable)
-    .where(eq(userTable.id, session.userId))
+    .where(
+      and(
+        eq(userTable.id, session.userId),
+        sql`not exists (
+          select 1 from ${oauthConsent}
+          where ${oauthConsent.userId} = ${session.userId}
+            and ${oauthConsent.clientId} = ${session.clientId}
+            and not ${oauthConsent.consentGiven}
+        )`,
+      ),
+    )
     .limit(1);
 
   if (!foundUser) {

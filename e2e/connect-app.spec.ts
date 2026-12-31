@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { registerAndLogin } from './helpers/auth';
+import { testDb } from './helpers/db';
 
 // Nothing listens here: the tests answer for the app themselves.
 const APP_URL = 'http://localhost:9/callback';
@@ -189,6 +190,79 @@ test('someone new creates an account and is then asked', async ({ page, request 
   await page.getByRole('button', { name: 'Allow' }).click();
   await expect(page.getByRole('heading', { name: 'Back in the app' })).toBeVisible();
   expect(received[0].searchParams.has('code')).toBe(true);
+});
+
+test('disconnecting an app stops it right away, until it is allowed again', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const s = stamp();
+  const name = `Listed Agent ${s}`;
+  const email = `listed+${s}@example.com`;
+  const received = await listenAsApp(page);
+  const clientId = await registerApp(request, name);
+  await registerAndLogin(page, email, 'Lisa Listed');
+  await page.getByPlaceholder('e.g. Tide Corp Design').fill(`Listed ${s}`);
+  await page.getByPlaceholder('e.g. tide-corp-design').fill(`listed-${s}`);
+  await page.getByRole('button', { name: /create workspace/i }).click();
+  await expect(page).toHaveURL(new RegExp(`/workspaces/listed-${s}`), { timeout: 15000 });
+
+  const account = `/workspaces/listed-${s}/account`;
+  const card = page.locator('[data-slot="card"]', { hasText: 'Connected apps' });
+  await page.goto(account);
+  await expect(card.getByText('No apps are connected.')).toBeVisible();
+
+  const connect = async () => {
+    const { url, verifier } = authorizeRequest(clientId);
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Allow' }).click();
+    await expect(page.getByRole('heading', { name: 'Back in the app' })).toBeVisible();
+    const res = await exchange(request, clientId, received.at(-1)!.searchParams.get('code')!, verifier);
+    expect(res.ok(), await res.text()).toBe(true);
+    return (await res.json()) as { access_token: string; refresh_token: string };
+  };
+  const callTide = async (token: string) =>
+    (
+      await request.post('/api/mcp', {
+        headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' },
+        data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      })
+    ).status();
+  const renew = (refreshToken: string) =>
+    request.post('/api/auth/mcp/token', {
+      form: { grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshToken },
+    });
+
+  const first = await connect();
+  // Renewing leaves the first tokens working: all of them have to go.
+  const renewed = await (await renew(first.refresh_token)).json();
+  expect(await callTide(first.access_token)).toBe(200);
+  expect(await callTide(renewed.access_token)).toBe(200);
+
+  await page.goto(account);
+  await page.waitForLoadState('networkidle');
+  await expect(card.getByText(name)).toHaveCount(1);
+  await card.getByRole('button', { name: `Disconnect ${name}` }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(card.getByText('No apps are connected.')).toBeVisible();
+  for (const tokens of [first, renewed]) {
+    expect(await callTide(tokens.access_token)).toBe(401);
+    expect((await renew(tokens.refresh_token)).ok()).toBe(false);
+  }
+
+  // A renewal that finishes just after the disconnect leaves a token behind.
+  const sql = await testDb();
+  const late = `late-${s}`;
+  await sql`insert into oauth_access_token
+    (id, access_token, refresh_token, access_token_expires_at, refresh_token_expires_at, client_id, user_id, scopes)
+    values (${crypto.randomUUID()}, ${late}, ${`${late}-r`}, now() + interval '1 day', now() + interval '7 days',
+      ${clientId}, (select id from "user" where email = ${email}), 'openid offline_access')`;
+  expect(await callTide(late)).toBe(401);
+  await page.reload();
+  await expect(card.getByText('No apps are connected.')).toBeVisible();
+
+  const again = await connect();
+  expect(await callTide(again.access_token)).toBe(200);
+  await page.goto(account);
+  await expect(card.getByText(name)).toHaveCount(1);
 });
 
 test('an app can’t register an address that would run as a script', async ({ request }) => {

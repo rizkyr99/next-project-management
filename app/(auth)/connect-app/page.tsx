@@ -102,7 +102,8 @@ export default async function ConnectAppPage({
 
       <p className='text-sm text-muted-foreground'>
         The app chose its own name, and Tide hasn’t checked it. Only allow it if you just started connecting it
-        yourself. You’ll go back to {destinationText(request.destination)}.
+        yourself. You’ll go back to {destinationText(request.destination)}. You can disconnect it at any time from your
+        account page.
       </p>
 
       <ConsentButtons consentCode={consentCode} />
