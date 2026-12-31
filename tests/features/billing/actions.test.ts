@@ -134,12 +134,12 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
     expect(polar.checkouts.create).not.toHaveBeenCalled();
   });
 
-  it('does not start a card subscription while the plan is prepaid', async () => {
+  it.each(['prepaid', 'polar'] as const)('does not start or change a card plan while prepaid time is on (paid with %s)', async (paidWith) => {
     db.select.mockReturnValueOnce(chain([ws]));
     vi.mocked(getWorkspacePlanState).mockResolvedValue({
       plan: 'pro',
       paid: true,
-      paidWith: 'prepaid',
+      paidWith,
       prepaid: { plan: 'pro', endsAt: new Date('2027-03-05T12:00:00Z') },
       overridden: false,
       overrideEndsAt: null,
@@ -148,7 +148,7 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
       trialEndsAt: null,
     });
     expect(await createCheckoutSession('northwind', 'studio')).toEqual({
-      error: 'This workspace’s plan is already paid until March 5, 2027. You can switch to card after that.',
+      error: 'This workspace’s plan is prepaid and stays on until March 8, 2027. You can switch to card after that.',
     });
     expect(polar.checkouts.create).not.toHaveBeenCalled();
     expect(polar.subscriptions.update).not.toHaveBeenCalled();

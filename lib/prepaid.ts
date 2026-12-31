@@ -24,10 +24,15 @@ export interface Prepaid {
   endsAt: Date;
 }
 
+/** When a prepaid plan turns off: the end of its grace days. */
+export function prepaidOffAt(endsAt: Date): Date {
+  return new Date(endsAt.getTime() + PREPAID_GRACE_DAYS * DAY_MS);
+}
+
 /** The workspace's prepaid plan while it's on, grace days included; otherwise null. */
 export function activePrepaid(plan: string | null, endsAt: Date | null, now = new Date()): Prepaid | null {
   if (!isPaidPlan(plan) || !endsAt) return null;
-  return endsAt.getTime() + PREPAID_GRACE_DAYS * DAY_MS > now.getTime() ? { plan, endsAt } : null;
+  return prepaidOffAt(endsAt) > now ? { plan, endsAt } : null;
 }
 
 const lastDayOf = (year: number, month: number) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();

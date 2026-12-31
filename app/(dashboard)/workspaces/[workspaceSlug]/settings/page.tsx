@@ -342,8 +342,11 @@ export default async function WorkspaceSettingsPage({
                 compEndsOn={
                   planState.overridden && !planState.paid ? (planState.overrideEndsAt?.toISOString() ?? null) : null
                 }
+                prepaidUntil={
+                  planState.paidWith === 'prepaid' ? (planState.prepaid?.endsAt.toISOString() ?? null) : null
+                }
                 status={sub?.status ?? null}
-                renewsOn={planState.paid ? (sub?.polarCurrentPeriodEnd?.toISOString() ?? null) : null}
+                renewsOn={planState.paidWith === 'polar' ? (sub?.polarCurrentPeriodEnd?.toISOString() ?? null) : null}
                 teamMembers={teamMembers}
                 guests={members.length - teamMembers}
                 hasBillingAccount={isPolarCustomerId(sub?.polarCustomerId)}

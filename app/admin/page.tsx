@@ -13,8 +13,8 @@ export default async function AdminOverviewPage() {
   const data = await getAdminOverview();
   const paidTotal = data.workspaces.paidPro + data.workspaces.paidStudio;
   const estMrrUsd =
-    data.workspaces.paidPro * PLAN_DETAILS.pro.priceMonthly +
-    data.workspaces.paidStudio * PLAN_DETAILS.studio.priceMonthly;
+    data.workspaces.polarPro * PLAN_DETAILS.pro.priceMonthly +
+    data.workspaces.polarStudio * PLAN_DETAILS.studio.priceMonthly;
 
   return (
     <div className='space-y-6'>
@@ -63,7 +63,7 @@ export default async function AdminOverviewPage() {
           <CardContent>
             <div className='text-2xl font-semibold tabular-nums'>${estMrrUsd.toLocaleString('en-US')}</div>
             <p className='mt-1 text-xs text-muted-foreground'>
-              {data.workspaces.paidPro} Pro · {data.workspaces.paidStudio} Studio
+              {data.workspaces.polarPro} Pro · {data.workspaces.polarStudio} Studio
             </p>
           </CardContent>
         </Card>

@@ -29,9 +29,17 @@ test('signups: who got how far, without invited people; admins only', async ({ p
   await sql`insert into "user" (id, name, email, email_verified, updated_at) values
     (gen_random_uuid()::text, 'Cleo Client', ${email('cleo')}, false, now()),
     (gen_random_uuid()::text, 'Stan Stopped', ${email('stan')}, false, now())`;
-  // Other tests sign people up at the same time: dates just ahead keep these three on the first page.
+  // Nina hands the workspace to Tom, who joined it: the setup stays hers, and Tom isn't a signup of his own.
+  const [tom] = await sql`insert into "user" (id, name, email, email_verified, updated_at) values
+    (gen_random_uuid()::text, 'Tom Taker', ${email('tom')}, false, now()) returning id`;
+  await sql`insert into member (id, workspace_id, user_id, role) values (gen_random_uuid()::text, ${nina.ws}, ${tom.id}, 'owner')`;
+  await sql`update member set role = 'admin' where workspace_id = ${nina.ws} and user_id = ${nina.id}`;
+  await sql`update workspace set user_id = ${tom.id} where id = ${nina.ws}`;
+  await sql`insert into activity_log (id, workspace_id, actor_id, action) values
+    (gen_random_uuid()::text, ${nina.ws}, ${nina.id}, 'member.ownership_transferred')`;
+  // Other tests sign people up at the same time: dates just ahead keep these four on the first page.
   await sql`update "user" set created_at = now() + interval '10 minutes'
-    where email in (${email('nina')}, ${email('cleo')}, ${email('stan')})`;
+    where email in (${email('nina')}, ${email('cleo')}, ${email('stan')}, ${email('tom')})`;
 
   // The admin address is fixed, so a run on the same database starts by removing the last one.
   await sql`delete from "user" where email = ${E2E_ADMIN_EMAIL}`;
@@ -44,12 +52,12 @@ test('signups: who got how far, without invited people; admins only', async ({ p
   await expect(admin.getByRole('list', { name: 'Steps reached' }).getByRole('listitem')).toHaveCount(6);
 
   const cells = (who: string) => admin.getByRole('row').filter({ hasText: email(who) }).getByRole('cell');
-  // Project, task and client yes; teammate no; the first week isn't over.
-  for (const i of [2, 3, 5]) await expect(cells('nina').nth(i).getByRole('img', { name: 'Yes' })).toBeVisible();
-  await expect(cells('nina').nth(4)).toHaveText('No');
+  // Every step but the last, as the first week isn't over (Tom is the teammate).
+  for (const i of [2, 3, 4, 5]) await expect(cells('nina').nth(i).getByRole('img', { name: 'Yes' })).toBeVisible();
   await expect(cells('nina').nth(6)).toHaveText('Too early');
   await expect(cells('stan').nth(1)).toHaveText('None yet');
   // Invited, so not a signup of their own.
   await expect(cells('cleo')).toHaveCount(0);
+  await expect(cells('tom')).toHaveCount(0);
   await context.close();
 });
