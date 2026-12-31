@@ -32,6 +32,8 @@ export default async function BillingPage() {
       planOverride: workspace.planOverride,
       planOverrideEndsAt: workspace.planOverrideEndsAt,
       planOverrideNote: workspace.planOverrideNote,
+      prepaidPlan: workspace.prepaidPlan,
+      prepaidEndsAt: workspace.prepaidEndsAt,
       teamMembers: sql<number>`(select count(*)::int from ${member} m where m.workspace_id = ${workspace.id} and m.role <> 'guest')`,
     })
     .from(member)
@@ -67,6 +69,7 @@ export default async function BillingPage() {
               w.trialEndsAt,
               new Date(),
               { plan: w.planOverride, endsAt: w.planOverrideEndsAt, note: w.planOverrideNote },
+              { plan: w.prepaidPlan, endsAt: w.prepaidEndsAt },
             );
             const plan = state.paid || state.overridden ? state.plan : 'free';
             const badgeLabel = state.onTrial

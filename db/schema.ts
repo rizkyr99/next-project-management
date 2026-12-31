@@ -248,6 +248,13 @@ export const workspace = pgTable(
     planOverride: text('plan_override'),
     planOverrideEndsAt: timestamp('plan_override_ends_at', { withTimezone: true }),
     planOverrideNote: text('plan_override_note'),
+    /**
+     * Plan paid for up front ('pro' | 'studio') and when that time ends; both
+     * null when there never was one. Set by lib/prepaid-payments.ts, apart
+     * from `subscription`, so Polar's webhooks never touch it.
+     */
+    prepaidPlan: text('prepaid_plan'),
+    prepaidEndsAt: timestamp('prepaid_ends_at', { withTimezone: true }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .$onUpdate(() => new Date())
@@ -956,6 +963,52 @@ export const subscription = pgTable(
 export const subscriptionRelations = relations(subscription, ({ one }) => ({
   user: one(user, { fields: [subscription.userId], references: [user.id] }),
 }));
+
+export const prepaidPaymentStatusEnum = pgEnum('prepaid_payment_status', [
+  'pending',
+  'paid',
+  'expired',
+  'failed',
+  'refunded',
+]);
+
+/**
+ * One-off payments for a prepaid plan (QRIS, GoPay). We're the seller, so a
+ * payment is kept as a record when its workspace or payer is deleted.
+ */
+export const prepaidPayment = pgTable(
+  'prepaid_payment',
+  {
+    /** Also the order ID at the payment provider. */
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    workspaceId: text('workspace_id').references(() => workspace.id, { onDelete: 'set null' }),
+    /** Who paid. */
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    provider: text('provider').notNull(),
+    plan: text('plan').notNull(),
+    months: integer('months').notNull(),
+    /** Whole rupiah: the price when the payment was started. */
+    amountIdr: integer('amount_idr').notNull(),
+    status: prepaidPaymentStatusEnum('status').default('pending').notNull(),
+    /** The provider's own ID for the payment, and how it was paid ('qris', 'gopay'). */
+    transactionId: text('transaction_id'),
+    method: text('method'),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    /** When the workspace's plan ended after this payment was added. */
+    planEndsAt: timestamp('plan_ends_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('prepaid_payment_workspaceId_idx').on(table.workspaceId),
+    uniqueIndex('prepaid_payment_transaction_idx').on(table.provider, table.transactionId),
+  ],
+);
 
 /**
  * E5: what people tell us from the in-app feedback button. Kept even when

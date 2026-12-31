@@ -38,6 +38,8 @@ beforeEach(() => {
   vi.mocked(getWorkspacePlanState).mockResolvedValue({
     plan: 'free',
     paid: false,
+    paidWith: null,
+    prepaid: null,
     overridden: false,
     overrideEndsAt: null,
     overrideNote: null,
@@ -120,6 +122,8 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
     vi.mocked(getWorkspacePlanState).mockResolvedValue({
       plan: 'pro',
       paid: true,
+      paidWith: 'polar',
+      prepaid: null,
       overridden: false,
       overrideEndsAt: null,
       overrideNote: null,
@@ -130,11 +134,33 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
     expect(polar.checkouts.create).not.toHaveBeenCalled();
   });
 
+  it('does not start a card subscription while the plan is prepaid', async () => {
+    db.select.mockReturnValueOnce(chain([ws]));
+    vi.mocked(getWorkspacePlanState).mockResolvedValue({
+      plan: 'pro',
+      paid: true,
+      paidWith: 'prepaid',
+      prepaid: { plan: 'pro', endsAt: new Date('2027-03-05T12:00:00Z') },
+      overridden: false,
+      overrideEndsAt: null,
+      overrideNote: null,
+      onTrial: false,
+      trialEndsAt: null,
+    });
+    expect(await createCheckoutSession('northwind', 'studio')).toEqual({
+      error: 'This workspace’s plan is already paid until March 5, 2027. You can switch to card after that.',
+    });
+    expect(polar.checkouts.create).not.toHaveBeenCalled();
+    expect(polar.subscriptions.update).not.toHaveBeenCalled();
+  });
+
   it('prevents duplicate checkout when comped on the requested plan', async () => {
     db.select.mockReturnValueOnce(chain([ws]));
     vi.mocked(getWorkspacePlanState).mockResolvedValue({
       plan: 'studio',
       paid: false,
+      paidWith: null,
+      prepaid: null,
       overridden: true,
       overrideEndsAt: null,
       overrideNote: 'Internal',
@@ -149,6 +175,8 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
     vi.mocked(getWorkspacePlanState).mockResolvedValue({
       plan: 'pro',
       paid: true,
+      paidWith: 'polar',
+      prepaid: null,
       overridden: false,
       overrideEndsAt: null,
       overrideNote: null,
@@ -174,6 +202,8 @@ describe('createCheckoutSession (Polar flat per workspace)', () => {
     vi.mocked(getWorkspacePlanState).mockResolvedValue({
       plan: 'studio',
       paid: false,
+      paidWith: null,
+      prepaid: null,
       overridden: false,
       overrideEndsAt: null,
       overrideNote: null,

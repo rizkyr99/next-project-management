@@ -225,7 +225,7 @@ npm run test:e2e
 
 - **Hosting:** Docker on the VPS, behind the Caddy it shares with Kaya. `main` deploys to production and `develop` to staging (`tide-staging.rakit.works`); see [docs/runbooks/vps-deploy.md](docs/runbooks/vps-deploy.md).
 - **Domain:** `tide.rakit.works`, an A record to the VPS in Cloudflare set to **DNS only**, so Caddy can get its certificate. Cloudflare's proxy would hide visitors' IPs from the per-IP rate limits. Changing the domain means updating the `TIDE_DOMAIN` variable, `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL`, the Google OAuth origin and redirect URI, the Polar webhook URL and the Sentry uptime monitor, then redirecting the old domain.
-- **Old domain:** `tide.ramarizdev.web.id` redirects permanently to `tide.rakit.works` (`~/kaya/sites/tide-legacy-domain.caddy` on the VPS). Keep its DNS: it is still the Resend sending domain for `EMAIL_FROM`.
+- **Old domain:** `tide.ramarizdev.web.id` redirects permanently to `tide.rakit.works` (`~/kaya/sites/tide-legacy-domain.caddy` on the VPS). Email is sent from `tide.rakit.works` (Resend, the Rakit Works account).
 - **Flow:** feature branches merge into `develop`; a release pull request from `develop` into `main` ships them (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 - **Migrations** are applied to production by hand before a release that needs them, after taking a Neon snapshot branch; see [docs/runbooks/migrations.md](docs/runbooks/migrations.md).
 - **Daily job:** the `cron` service in `compose.yaml` calls `/api/cron/daily` at 08:00 UTC (due-soon reminders, digest, cleanup).

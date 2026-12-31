@@ -53,6 +53,12 @@ export async function createCheckoutSession(workspaceSlug: string, targetPlan: P
       return { error: `This workspace is already on ${PLAN_DETAILS[plan].name}.` };
     }
 
+    // One way of paying at a time, so nobody pays twice for the same days.
+    if (state.paidWith === 'prepaid' && state.prepaid) {
+      const until = state.prepaid.endsAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+      return { error: `This workspace’s plan is already paid until ${until}. You can switch to card after that.` };
+    }
+
     const productId = getProductIdForPlan(plan);
     if (!productId) return { error: 'Upgrades aren’t set up yet.' };
 
