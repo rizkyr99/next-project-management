@@ -1,0 +1,216 @@
+import { createHash, randomBytes } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { registerAndLogin } from './helpers/auth';
+import { testDb } from './helpers/db';
+
+// Nothing listens here: the tests answer for the app themselves.
+const APP_URL = 'http://localhost:9/callback';
+
+const stamp = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+async function registerApp(request: APIRequestContext, name: string) {
+  const res = await request.post('/api/auth/mcp/register', {
+    data: { client_name: name, redirect_uris: [APP_URL], token_endpoint_auth_method: 'none' },
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+  return (await res.json()).client_id as string;
+}
+
+function authorizeRequest(clientId: string, extra: Record<string, string> = {}) {
+  const verifier = randomBytes(32).toString('base64url');
+  const query = new URLSearchParams({
+    client_id: clientId,
+    response_type: 'code',
+    redirect_uri: APP_URL,
+    scope: 'openid offline_access',
+    state: 'state-1',
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    ...extra,
+  });
+  return { verifier, url: `/api/auth/mcp/authorize?${query}` };
+}
+
+/** Stands in for the app: answers its address, and remembers what it was sent. */
+async function listenAsApp(page: Page) {
+  const received: URL[] = [];
+  await page.route(`${APP_URL}**`, (route) => {
+    received.push(new URL(route.request().url()));
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Back in the app</h1>' });
+  });
+  return received;
+}
+
+const exchange = (request: APIRequestContext, clientId: string, code: string, verifier: string) =>
+  request.post('/api/auth/mcp/token', {
+    form: {
+      grant_type: 'authorization_code',
+      client_id: clientId,
+      code,
+      redirect_uri: APP_URL,
+      code_verifier: verifier,
+    },
+  });
+
+const heading = (page: Page, name: string) =>
+  page.getByRole('heading', { name: `Allow “${name}” to use your Tide account?` });
+
+async function logIn(page: Page, email: string) {
+  // The form only works once the page's scripts have run; typing before that is lost.
+  await page.waitForLoadState('networkidle');
+  await page.getByPlaceholder('Enter your email').fill(email);
+  await page.getByPlaceholder('Enter your password').fill('password123');
+  await page.getByRole('button', { name: 'Login' }).click();
+}
+
+test('connecting an app asks first, and only Allow gives it access', async ({ page, request }) => {
+  const s = stamp();
+  const name = `Test Agent ${s}`;
+  const received = await listenAsApp(page);
+  const clientId = await registerApp(request, name);
+  await registerAndLogin(page, `connect+${s}@example.com`, 'Connie Connect');
+
+  const { url, verifier } = authorizeRequest(clientId);
+  await page.goto(url);
+  await expect(heading(page, name)).toBeVisible();
+  await expect(page.getByText(`connect+${s}@example.com`)).toBeVisible();
+  await expect(page.getByText('localhost:9', { exact: true })).toBeVisible();
+  expect(received).toHaveLength(0);
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(axe.violations).toEqual([]);
+
+  // The code in the page's address is worth nothing before Allow...
+  const consentCode = new URL(page.url()).searchParams.get('consent_code')!;
+  const early = await exchange(request, clientId, consentCode, verifier);
+  expect(early.status()).toBe(400);
+  expect((await early.json()).error).toBe('invalid_grant');
+  // ...nor through Better Auth's own endpoint, which wouldn't check who answers.
+  const direct = await page.request.post('/api/auth/oauth2/consent', {
+    data: { accept: true, consent_code: consentCode },
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(direct.status()).toBe(404);
+
+  // The same request, open in a second tab.
+  const secondTab = await page.context().newPage();
+  await secondTab.goto(page.url());
+  await secondTab.waitForLoadState('networkidle');
+
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await expect(page.getByRole('heading', { name: 'Back in the app' })).toBeVisible();
+  expect(received).toHaveLength(1);
+
+  await secondTab.getByRole('button', { name: 'Allow' }).click();
+  await expect(secondTab.getByText('This request has expired or was already answered.')).toBeVisible();
+  await expect(secondTab.getByRole('button', { name: 'Allow' })).toHaveCount(0);
+  await secondTab.close();
+  const sql = await testDb();
+  const consents = await sql`select consent_given from oauth_consent where client_id = ${clientId}`;
+  expect(consents).toEqual([{ consent_given: true }]);
+
+  expect(received[0].searchParams.get('state')).toBe('state-1');
+  const code = received[0].searchParams.get('code')!;
+  expect(code).not.toBe(consentCode);
+
+  const tokenRes = await exchange(request, clientId, code, verifier);
+  expect(tokenRes.ok(), await tokenRes.text()).toBe(true);
+  const { access_token: token } = await tokenRes.json();
+  const tools = await request.post('/api/mcp', {
+    headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' },
+    data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+  });
+  expect(tools.ok(), await tools.text()).toBe(true);
+  expect(await tools.text()).toContain('list_projects');
+
+  // A code works once, and so does the page.
+  expect((await exchange(request, clientId, code, verifier)).ok()).toBe(false);
+  await page.goto(`/connect-app?consent_code=${consentCode}`);
+  await expect(page.getByRole('heading', { name: 'This request can’t be used' })).toBeVisible();
+});
+
+test('an app can’t skip the question, and Cancel connects nothing', async ({ page, request }) => {
+  const s = stamp();
+  const name = `Pushy Agent ${s}`;
+  const received = await listenAsApp(page);
+  const clientId = await registerApp(request, name);
+  await registerAndLogin(page, `pushy+${s}@example.com`, 'Pia Push');
+
+  for (const prompt of ['none', 'login', 'consent login']) {
+    await page.goto(authorizeRequest(clientId, { prompt }).url);
+    await expect(heading(page, name)).toBeVisible();
+  }
+  await page.goto(`${authorizeRequest(clientId).url}&prompt=none&prompt=none`);
+  await expect(heading(page, name)).toBeVisible();
+  expect(received).toHaveLength(0);
+
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('heading', { name: 'Back in the app' })).toBeVisible();
+  expect(received).toHaveLength(1);
+  expect(received[0].searchParams.get('error')).toBe('access_denied');
+  expect(received[0].searchParams.get('state')).toBe('state-1');
+  expect(received[0].searchParams.has('code')).toBe(false);
+});
+
+test('someone logged out logs in first, and only they can answer', async ({ page, browser, request }) => {
+  const s = stamp();
+  const name = `Login Agent ${s}`;
+  await listenAsApp(page);
+  const clientId = await registerApp(request, name);
+  await registerAndLogin(page, `first+${s}@example.com`, 'First Person');
+  await page.context().clearCookies();
+
+  await page.goto(authorizeRequest(clientId).url);
+  await expect(page).toHaveURL(/\/login\?/);
+  await logIn(page, `first+${s}@example.com`);
+  await expect(heading(page, name)).toBeVisible({ timeout: 15000 });
+  const consentUrl = page.url();
+
+  // Someone else with the same address can't answer it, or see the app.
+  const other = await (await browser.newContext()).newPage();
+  await registerAndLogin(other, `second+${s}@example.com`, 'Second Person');
+  await other.goto(consentUrl);
+  await expect(other.getByRole('heading', { name: 'This request can’t be used' })).toBeVisible();
+  await expect(other.getByText(name)).toHaveCount(0);
+  await other.context().close();
+
+  // Switching account starts the same request again for the next person.
+  await page.getByRole('button', { name: 'Switch account' }).click();
+  await expect(page).toHaveURL(/\/login\?callbackURL=/);
+  await logIn(page, `second+${s}@example.com`);
+  await expect(heading(page, name)).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(`second+${s}@example.com`)).toBeVisible();
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await expect(page.getByRole('heading', { name: 'Back in the app' })).toBeVisible();
+});
+
+test('someone new creates an account and is then asked', async ({ page, request }) => {
+  const s = stamp();
+  const name = `Signup Agent ${s}`;
+  const received = await listenAsApp(page);
+  const clientId = await registerApp(request, name);
+  await page.setExtraHTTPHeaders({ 'x-real-ip': `198.18.77.${1 + Math.floor(Math.random() * 254)}` });
+
+  await page.goto(authorizeRequest(clientId).url);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('link', { name: 'Register' }).click();
+  await expect(page).toHaveURL(/\/register\?callbackURL=/);
+  await page.waitForLoadState('networkidle');
+  await page.getByPlaceholder('Enter your email').fill(`signup+${s}@example.com`);
+  await page.getByPlaceholder('Enter your name').fill('Newt New');
+  await page.getByPlaceholder('Enter your password').fill('password123');
+  await page.getByRole('button', { name: /register/i }).click();
+  await expect(heading(page, name)).toBeVisible({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await expect(page.getByRole('heading', { name: 'Back in the app' })).toBeVisible();
+  expect(received[0].searchParams.has('code')).toBe(true);
+});
+
+test('an app can’t register an address that would run as a script', async ({ request }) => {
+  for (const uri of ['javascript:alert(1)', 'data:text/html,hi', `${APP_URL},javascript:alert(1)`]) {
+    const res = await request.post('/api/auth/mcp/register', {
+      data: { client_name: 'Bad', redirect_uris: [uri], token_endpoint_auth_method: 'none' },
+    });
+    expect(res.status(), uri).toBe(400);
+  }
+});
