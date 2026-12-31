@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { chain } from '../../helpers/db-mock';
 
 const db = vi.hoisted(() => ({ select: vi.fn(), update: vi.fn() }));
@@ -26,6 +28,8 @@ import { workspaceImages } from '@/features/workspaces/workspace-image';
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
 const written: Record<string, unknown>[] = [];
+/** What each write required of the row, as SQL. */
+const required: { sql: string; params: unknown[] }[] = [];
 
 const as = (role: string | null) =>
   db.select.mockReturnValueOnce(chain(role ? [{ id: 'w1', slug: 'acme', name: 'Acme', role }] : []));
@@ -34,7 +38,13 @@ const nextWrite = (takesEffect: boolean) =>
   db.update.mockImplementationOnce(() => ({
     set: (v: Record<string, unknown>) => {
       written.push(v);
-      return chain(takesEffect ? [{ id: 'w1' }] : []);
+      return {
+        where: (condition: SQL) => {
+          const { sql, params } = new PgDialect().sqlToQuery(condition);
+          required.push({ sql, params });
+          return chain(takesEffect ? [{ id: 'w1' }] : []);
+        },
+      };
     },
   }));
 const form = (bytes: Uint8Array = PNG) => {
@@ -46,6 +56,7 @@ const form = (bytes: Uint8Array = PNG) => {
 beforeEach(() => {
   vi.resetAllMocks();
   written.length = 0;
+  required.length = 0;
   vi.mocked(auth.api.getSession).mockResolvedValue({ user: { id: 'u1', name: 'Ada' } } as never);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   storage.storageAvailable.mockReturnValue(true);
@@ -71,6 +82,13 @@ describe('workspace image', () => {
     const image = (result as { image: string }).image;
     expect(image).toMatch(/^\/api\/workspace-images\/w1\/[0-9a-f-]{36}\.png$/);
     expect(written).toEqual([{ image }]);
+    // Only while it's still the image that was read.
+    expect(required).toEqual([
+      {
+        sql: '("workspace"."id" = $1 and "workspace"."image" = $2)',
+        params: ['w1', workspaceImages.url('w1', `${ID}.webp`)],
+      },
+    ]);
     expect(storage.saveFile).toHaveBeenCalledWith(image.replace('/api/', ''), expect.any(ArrayBuffer), 'image/png');
     expect(storage.deleteFile.mock.calls).toEqual([[`workspace-images/w1/${ID}.webp`]]);
   });
@@ -88,6 +106,7 @@ describe('workspace image', () => {
     expect(await uploadWorkspaceImage('w1', form())).toEqual({
       error: 'The image was changed somewhere else just now. Reload the page and try again.',
     });
+    expect(required).toEqual([{ sql: '("workspace"."id" = $1 and "workspace"."image" is null)', params: ['w1'] }]);
     expect(storage.deleteFile).toHaveBeenCalledWith(storage.saveFile.mock.calls[0][0]);
   });
 
