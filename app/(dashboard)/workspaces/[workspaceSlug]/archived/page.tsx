@@ -3,6 +3,7 @@ import { project, task } from '@/db/schema';
 import { EmptyState } from '@/components/empty-state';
 import { Card } from '@/components/ui/card';
 import { ProjectDetails } from '@/features/projects/components/project-details';
+import { DeleteProjectButton } from '@/features/projects/components/delete-project';
 import { RestoreProjectButton } from '@/features/projects/components/restore-project-button';
 import { getSession } from '@/lib/auth-session';
 import { getActiveWorkspace } from '@/lib/workspace-context';
@@ -26,6 +27,8 @@ export default async function ArchivedProjectsPage({
   const ws = await getActiveWorkspace(workspaceSlug, session.user.id);
   if (!ws) redirect('/create-workspace');
   if (ws.role === 'guest') redirect(`/workspaces/${workspaceSlug}`);
+
+  const canDelete = ws.role === 'owner' || ws.role === 'admin';
 
   const projects = await db
     .select({
@@ -74,7 +77,10 @@ export default async function ArchivedProjectsPage({
                   {p.archivedAt!.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                 </p>
               </div>
-              <RestoreProjectButton projectId={p.id} projectName={p.name} />
+              <div className='flex gap-2'>
+                <RestoreProjectButton projectId={p.id} projectName={p.name} />
+                {canDelete && <DeleteProjectButton project={{ id: p.id, name: p.name }} />}
+              </div>
             </li>
           ))}
         </ul>
