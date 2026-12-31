@@ -277,6 +277,9 @@ test('disconnecting an app stops it right away, until it is allowed again', asyn
   await page.reload();
   await expect(card.getByText('No apps are connected.')).toBeVisible();
 
+  // The late token could renew with offline_access, which would hide the next case.
+  await sql`delete from oauth_access_token where access_token = ${late}`;
+
   // Without offline_access an app can still renew, so it stays listed after its
   // access token expires.
   const again = await connect({ scope: 'openid' });
