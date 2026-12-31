@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { E2E_ADMIN_EMAIL } from './e2e/helpers/admin';
 import { E2E_CRON_SECRET } from './e2e/helpers/cron';
 
 export default defineConfig({
@@ -46,7 +47,7 @@ export default defineConfig({
     reuseExistingServer: false,
     // The dev server compiles on first request; CI runners are slow to start.
     timeout: 180_000,
-    // The cron spec calls /api/cron/daily with this test-only secret.
-    env: { CRON_SECRET: E2E_CRON_SECRET },
+    // Test-only: the cron spec's secret, and the address that may open /admin.
+    env: { CRON_SECRET: E2E_CRON_SECRET, ADMIN_EMAILS: E2E_ADMIN_EMAIL },
   },
 });
