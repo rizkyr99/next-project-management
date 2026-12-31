@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Archive, ArchiveRestore, CopyPlus, Download, Link2, MoreHorizontal, Pencil, Star, StarOff, Trash2 } from 'lucide-react';
 import { SaveTemplateDialog } from '@/features/templates/components/save-template-dialog';
 import { ProBadge, useUpgrade } from '@/features/billing/components/upgrade';
+import { DeleteProjectDialog } from './delete-project';
 import { ShareLinkDialog } from './share-link-dialog';
 import {
   Select,
@@ -33,11 +34,10 @@ import {
 import { cn } from '@/lib/utils';
 import { PROJECT_STATUSES, projectStatusConfig, type ProjectStatus } from '../details';
 import { SidebarMenuAction } from '@/components/ui/sidebar';
-import { unstable_rethrow } from 'next/navigation';
 import { useState, useTransition, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useResetOnOpen } from '@/hooks/use-reset-on-open';
-import { deleteProject, setProjectArchived, setProjectFavorite, updateProject } from '../actions';
+import { setProjectArchived, setProjectFavorite, updateProject } from '../actions';
 
 export interface ProjectSummary {
   id: string;
@@ -333,70 +333,6 @@ function EditProjectDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function DeleteProjectDialog({
-  project,
-  open,
-  onOpenChange,
-}: {
-  project: ProjectSummary;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const [confirmation, setConfirmation] = useState('');
-  const [isPending, startTransition] = useTransition();
-
-  useResetOnOpen(open, () => setConfirmation(''));
-
-  const remove = () =>
-    startTransition(async () => {
-      try {
-        // Redirects to the workspace home on success.
-        const result = await deleteProject({ projectId: project.id });
-        if (result?.error !== undefined) toast.error(result.error, { position: 'top-center' });
-      } catch (error) {
-        unstable_rethrow(error);
-        toast.error('Failed to delete project.', { position: 'top-center' });
-      }
-    });
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete project</DialogTitle>
-          <DialogDescription>
-            This permanently deletes <span className='font-medium text-foreground'>{project.name}</span>{' '}
-            with all of its columns, tasks and comments. This can&apos;t be undone.
-          </DialogDescription>
-        </DialogHeader>
-        <div className='space-y-2'>
-          <Label htmlFor={`confirm-project-${project.id}`}>
-            Type <span className='font-semibold'>{project.name}</span> to confirm
-          </Label>
-          <Input
-            id={`confirm-project-${project.id}`}
-            value={confirmation}
-            onChange={(e) => setConfirmation(e.target.value)}
-            placeholder={project.name}
-            autoComplete='off'
-          />
-        </div>
-        <DialogFooter>
-          <Button variant='outline' onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant='destructive'
-            disabled={confirmation !== project.name || isPending}
-            onClick={remove}>
-            {isPending ? 'Deleting…' : 'Delete project'}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

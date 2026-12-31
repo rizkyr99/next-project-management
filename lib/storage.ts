@@ -75,6 +75,17 @@ export async function deleteFile(key: string) {
   else if (m === 'local') await rm(localPath(key), { force: true });
 }
 
+/** Deletes many files, a few hundred per request. One that's already gone is fine. */
+export async function deleteFiles(keys: string[]) {
+  const m = mode();
+  if (m === 'off') return;
+  for (let i = 0; i < keys.length; i += 200) {
+    const some = keys.slice(i, i + 200);
+    if (m === 'blob') await del(some);
+    else await Promise.all(some.map((key) => rm(localPath(key), { force: true })));
+  }
+}
+
 /**
  * Whether browsers can upload straight to storage (B3, files over the
  * function body limit). Only a Blob store can take them; on disk, the

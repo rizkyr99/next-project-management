@@ -2,7 +2,7 @@
 
 
 import { db } from '@/db/drizzle';
-import { member, project, workspace, projectFavorite } from '@/db/schema';
+import { attachment, member, project, workspace, projectFavorite } from '@/db/schema';
 import { insertActivity } from '@/lib/activity';
 import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import z from 'zod';
@@ -10,6 +10,8 @@ import { archiveProjectSchema, createProjectSchema, deleteProjectSchema, updateP
 import type { ProjectStatus } from './details';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
+import { deleteFiles } from '@/lib/storage';
 import { generateShareToken } from './share-token';
 import { requireProjectAccess, requireSession, runAction, toActionError, type ActionResult } from '@/lib/authz';
 import { planGateProblem } from '@/lib/subscription';
@@ -199,19 +201,36 @@ function archiveErrorMessage(values: { archived?: unknown }) {
 
 /**
  * Permanently deletes a project and, by cascade, its columns, tasks,
- * comments and call state. Activity entries stay (project_id is set to
+ * comments and call state, and then its uploaded files from storage. Activity entries stay (project_id is set to
  * null) so the workspace history survives. Owners and admins only.
  */
 export async function deleteProject(
   values: z.infer<typeof deleteProjectSchema>,
 ): Promise<ActionResult> {
+  let next: string;
   let slug: string;
   try {
     const input = deleteProjectSchema.parse(values);
     const ctx = await requireProjectAccess(input.projectId, { roles: ['owner', 'admin'] });
     slug = ctx.workspace.slug;
 
-    await db.delete(project).where(eq(project.id, ctx.project.id));
+    // One transaction: the files' storage keys go with their rows.
+    const [files, [deleted]] = await db.batch([
+      db
+        .delete(attachment)
+        .where(eq(attachment.projectId, ctx.project.id))
+        .returning({ storageKey: attachment.storageKey }),
+      db.delete(project).where(eq(project.id, ctx.project.id)).returning({ archivedAt: project.archivedAt }),
+    ]);
+    if (files.length > 0) {
+      after(() =>
+        deleteFiles(files.map((f) => f.storageKey)).catch((error) =>
+          console.error('[projects] storage delete failed:', error),
+        ),
+      );
+    }
+    // An archived project was most likely deleted from the Archived page: stay there.
+    next = deleted?.archivedAt ? `/workspaces/${slug}/archived` : `/workspaces/${slug}`;
 
     await insertActivity({
       workspaceId: ctx.workspace.id,
@@ -224,7 +243,7 @@ export async function deleteProject(
   }
 
   revalidatePath(`/workspaces/${slug}`, 'layout');
-  redirect(`/workspaces/${slug}`);
+  redirect(next);
 }
 
 const favoriteSchema = z.object({ projectId: z.uuid(), favorite: z.boolean() });
