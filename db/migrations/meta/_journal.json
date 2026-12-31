@@ -225,6 +225,13 @@
       "when": 1798680608366,
       "tag": "0031_prepaid_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798701593010,
+      "tag": "0032_workspace_image",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { WorkspaceAvatar } from '@/components/workspace-avatar';
 import { getSession } from '@/lib/auth-session';
 import { listPendingInvitesForUser } from '@/lib/invites';
 import { InviteResponse } from '@/features/workspaces/components/invite-response';
@@ -50,6 +51,7 @@ export default async function InvitesPage() {
       {invites.map((invite) => (
         <Card key={invite.id}>
           <CardHeader>
+            <WorkspaceAvatar name={invite.workspaceName} image={invite.workspaceImage} className='mb-2 size-10' />
             <CardTitle>{invite.workspaceName}</CardTitle>
             <CardDescription>
               {invite.inviterName ?? 'Someone'} invited you as{' '}

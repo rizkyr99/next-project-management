@@ -13,8 +13,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import { cookies, headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { after } from 'next/server';
-import { deleteFile } from '@/lib/storage';
+import { workspaceImages } from '@/features/workspaces/workspace-image';
+import { deleteImageLater } from '@/lib/stored-image';
 import { ownAvatarKey } from './avatar';
 import { z } from 'zod';
 
@@ -161,8 +161,12 @@ export async function deleteAccount(
     // only if none has another member. A member who joined since the check
     // above (their insert's foreign-key lock conflicts with ours) is seen
     // here, so a workspace someone else now uses is never cascade-deleted.
-    const [, deleted] = await db.batch([
-      db.select({ id: workspace.id }).from(workspace).where(eq(workspace.userId, userId)).for('update'),
+    const [owned, deleted] = await db.batch([
+      db
+        .select({ id: workspace.id, image: workspace.image })
+        .from(workspace)
+        .where(eq(workspace.userId, userId))
+        .for('update'),
       db
         .delete(user)
         .where(
@@ -185,8 +189,9 @@ export async function deleteAccount(
     }
     // Their uploaded profile photo (I11) goes too; a leftover file is only logged.
     // From the deleted row, not the session: a photo changed during this request counts.
-    const photo = ownAvatarKey(deleted[0].image, userId);
-    if (photo) after(() => deleteFile(photo).catch((error) => console.error('[account] photo delete failed:', error)));
+    deleteImageLater(ownAvatarKey(deleted[0].image, userId));
+    // So do the images of the workspaces deleted with the account.
+    for (const ws of owned) deleteImageLater(workspaceImages.ownKey(ws.image, ws.id));
     const jar = await cookies();
     for (const { name } of jar.getAll()) {
       if (/^(__Secure-)?better-auth\./.test(name)) jar.delete(name);

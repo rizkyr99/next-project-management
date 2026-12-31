@@ -14,7 +14,8 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from './ui/sidebar';
-import { Briefcase, ChevronsUpDown } from 'lucide-react';
+import { WorkspaceAvatar } from './workspace-avatar';
+import { ChevronsUpDown } from 'lucide-react';
 import { CreateWorkspaceDialog } from '@/features/workspaces/components/create-workspace-dialog';
 import { useParams, useRouter } from 'next/navigation';
 
@@ -22,6 +23,7 @@ interface Workspace {
   id: string;
   name: string;
   slug: string;
+  image: string | null;
 }
 
 interface WorkspaceSwitcherProps {
@@ -60,9 +62,7 @@ export function WorkspaceSwitcher({ workspaces = [] }: WorkspaceSwitcherProps) {
             <SidebarMenuButton
               size='lg'
               className='data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground'>
-              <div className='bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg font-bold'>
-                {activeWorkspace.name.charAt(0).toUpperCase()}
-              </div>
+              <WorkspaceAvatar name={activeWorkspace.name} image={activeWorkspace.image} />
               <div className='flex-1 text-sm leading-tight'>
                 <span className='truncate font-medium'>
                   {activeWorkspace.name}
@@ -84,9 +84,7 @@ export function WorkspaceSwitcher({ workspaces = [] }: WorkspaceSwitcherProps) {
                 key={workspace.id}
                 onClick={() => handleSelectWorkspace(workspace)}
                 className='p-2'>
-                <div className='flex size-6 items-center justify-center rounded-md border'>
-                  <Briefcase className='size-3.5 shrink-0' />
-                </div>
+                <WorkspaceAvatar name={workspace.name} image={workspace.image} className='size-6 rounded-md text-xs' />
                 {workspace.name}
               </DropdownMenuItem>
             ))}

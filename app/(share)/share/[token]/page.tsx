@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { and, asc, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { WorkspaceAvatar } from '@/components/workspace-avatar';
 import { db } from '@/db/drizzle';
 import { checklistItem, project, task, taskApproval, taskStatus, workspace } from '@/db/schema';
 import { ProjectDetails } from '@/features/projects/components/project-details';
@@ -36,6 +37,7 @@ const sharedProject = cache(async (token: string) => {
       deadline: project.deadline,
       status: project.status,
       workspaceName: workspace.name,
+      workspaceImage: workspace.image,
     })
     .from(project)
     .innerJoin(workspace, eq(workspace.id, project.workspaceId))
@@ -122,8 +124,15 @@ export default async function SharedBoardPage({
   return (
     <div className='min-h-dvh bg-background flex flex-col'>
       <header className='border-b px-4 py-4 md:px-8'>
-        <p className='text-xs text-muted-foreground'>Shared by {shared.workspaceName}</p>
-        <h1 className='text-xl font-semibold mt-0.5'>{shared.name}</h1>
+        <div className='flex items-center gap-3'>
+          {shared.workspaceImage && (
+            <WorkspaceAvatar name={shared.workspaceName} image={shared.workspaceImage} className='size-11' />
+          )}
+          <div className='min-w-0'>
+            <p className='text-xs text-muted-foreground'>Shared by {shared.workspaceName}</p>
+            <h1 className='text-xl font-semibold mt-0.5'>{shared.name}</h1>
+          </div>
+        </div>
         <ProjectDetails clientName={shared.clientName} deadline={shared.deadline} status={shared.status} />
         <nav aria-label='View' className='mt-3 flex w-fit items-center gap-1 rounded-lg bg-secondary p-1 text-sm'>
           {(['board', 'calendar'] as const).map((v) => (

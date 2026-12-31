@@ -1,5 +1,7 @@
 'use server';
 
+import { deleteImageLater } from '@/lib/stored-image';
+import { workspaceImages } from './workspace-image';
 import { requireSession, runAction } from '@/lib/authz';
 
 import { db } from '@/db/drizzle';
@@ -315,9 +317,11 @@ export async function deleteWorkspace(workspaceSlug: string) {
     }
 
     // workspace.userId re-checks ownership at write time (it may have just been transferred).
-    await db
+    const [deleted] = await db
       .delete(workspace)
-      .where(and(eq(workspace.id, targetWorkspace.id), eq(workspace.userId, session.user.id)));
+      .where(and(eq(workspace.id, targetWorkspace.id), eq(workspace.userId, session.user.id)))
+      .returning({ id: workspace.id, image: workspace.image });
+    if (deleted) deleteImageLater(workspaceImages.ownKey(deleted.image, deleted.id));
 
     // /home picks the next place: another workspace, pending invites, or onboarding.
     redirect('/home');

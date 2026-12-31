@@ -20,7 +20,10 @@ vi.mock('@/lib/membership', () => ({
 
 import { auth } from '@/lib/auth';
 import { insertActivity } from '@/lib/activity';
+vi.mock('@/lib/stored-image', () => ({ deleteImageLater: vi.fn() }));
+
 import { revalidatePath } from 'next/cache';
+import { deleteImageLater } from '@/lib/stored-image';
 import { redirect } from 'next/navigation';
 import { changeMemberRole, deleteWorkspace, removeMember, updateWorkspace } from '@/features/workspaces/actions';
 
@@ -206,5 +209,13 @@ describe('deleteWorkspace', () => {
     await deleteWorkspace('acme');
     expect(db.delete).toHaveBeenCalledOnce();
     expect(redirect).toHaveBeenCalledWith('/home');
+  });
+
+  it('also deletes the workspace’s own image file', async () => {
+    const file = '0f8fad5b-d9cb-469f-a165-70867728950e.webp';
+    selects([ws], [{ role: 'owner' }]);
+    writes([{ id: 'ws-1', image: `/api/workspace-images/ws-1/${file}` }]);
+    await deleteWorkspace('acme');
+    expect(deleteImageLater).toHaveBeenCalledWith(`workspace-images/ws-1/${file}`);
   });
 });
