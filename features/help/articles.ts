@@ -237,6 +237,13 @@ export const HELP_ARTICLES: HelpArticle[] = [
         ],
       },
       {
+        heading: 'Disconnect an app',
+        steps: [
+          'Open the menu under your profile photo and choose Account.',
+          'Under Connected apps, click Disconnect next to the app, then confirm. It loses access right away.',
+        ],
+      },
+      {
         heading: 'What agents can do',
         paragraphs: [
           'Agents can read and filter tasks by status, priority, assignee, label, milestone or text, reference tasks by human-readable IDs (like NP-4), bulk-create full project plans, group tasks into milestones, post implementation notes as comments, and toggle checklist items as work ships.',
@@ -418,6 +425,13 @@ const HELP_ARTICLES_ID: HelpArticle[] = [
           'Tambahkan URL server Tide Anda (https://domain-tide-anda/api/mcp) sebagai server MCP HTTP di Claude, Gemini CLI, Cursor, atau Antigravity.',
           'Jalankan koneksi pertama. Browser akan membuka halaman masuk dan persetujuan OAuth Tide.',
           'Setujui akses. Agen AI Anda langsung dapat membaca workspace dan proyek, membuat atau mengimpor tugas secara massal, mengubah status, menulis komentar, dan mengelola checklist.',
+        ],
+      },
+      {
+        heading: 'Memutuskan aplikasi',
+        steps: [
+          'Buka menu di foto profil Anda, lalu pilih Account.',
+          'Di bagian Connected apps, klik Disconnect di sebelah aplikasinya, lalu konfirmasi. Aksesnya langsung berhenti.',
         ],
       },
       {

@@ -17,6 +17,8 @@ import { UpdateProfileForm } from '@/features/account/components/update-profile-
 import { ProfilePhoto } from '@/features/account/components/profile-photo';
 import { ChangePasswordForm } from '@/features/account/components/change-password-form';
 import { DeleteAccountSection } from '@/features/account/components/delete-account-section';
+import { ConnectedApps } from '@/features/mcp/components/connected-apps';
+import { getConnectedApps } from '@/features/mcp/connected-apps';
 import { getOwnedWorkspaces } from '@/lib/account';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -39,6 +41,7 @@ export default async function AccountPage() {
 
   const hasPassword = accounts.some((a) => a.providerId === 'credential');
   const ownedWorkspaces = await getOwnedWorkspaces(session.user.id);
+  const connectedApps = await getConnectedApps(session.user.id);
   const providers = accounts.map((a) => a.providerId);
 
   const initials = (currentUser.name || currentUser.email || 'U')
@@ -75,13 +78,11 @@ export default async function AccountPage() {
         </CardContent>
       </Card>
 
-      {/* Connected accounts */}
+      {/* Sign-in methods */}
       <Card>
         <CardHeader>
-          <CardTitle>Connected accounts</CardTitle>
-          <CardDescription>
-            Sign-in methods linked to your account.
-          </CardDescription>
+          <CardTitle>Sign-in methods</CardTitle>
+          <CardDescription>The ways you can log in to Tide.</CardDescription>
         </CardHeader>
         <CardContent className='space-y-3'>
           {providers.map((providerId) => {
@@ -98,6 +99,17 @@ export default async function AccountPage() {
               </div>
             );
           })}
+        </CardContent>
+      </Card>
+
+      {/* Apps allowed over MCP */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Connected apps</CardTitle>
+          <CardDescription>AI apps you allowed to use Tide as you.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ConnectedApps apps={connectedApps} />
         </CardContent>
       </Card>
 
