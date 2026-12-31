@@ -8,7 +8,7 @@ const { mockSelect, mockInsert, mockDelete, mockBatch } = vi.hoisted(() => ({
   mockBatch: vi.fn(),
 }));
 vi.mock('@/db/drizzle', () => ({
-  db: { select: mockSelect, insert: mockInsert, delete: mockDelete, batch: mockBatch },
+  db: { select: mockSelect, insert: mockInsert, delete: mockDelete, batch: mockBatch, execute: () => chain([]) },
 }));
 
 import { disconnectConnectedApp, getConnectedApps } from '@/features/mcp/connected-apps';
@@ -17,6 +17,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mockInsert.mockReturnValue(chain([]));
   mockDelete.mockReturnValue(chain([]));
+  mockBatch.mockImplementation((queries: unknown[]) => Promise.all(queries));
 });
 
 describe('getConnectedApps', () => {
@@ -51,16 +52,21 @@ describe('getConnectedApps', () => {
 });
 
 describe('disconnectConnectedApp', () => {
-  it('removes the tokens and leaves a refusal, together', async () => {
-    mockSelect.mockReturnValue(chain([{ id: 't1' }]));
+  it.each([
+    ['with tokens', [{ id: 't1' }], []],
+    ['allowed but without a token yet', [], [{ id: 'c1' }]],
+  ])('refuses an app %s, in one transaction', async (_, tokens, consents) => {
+    mockSelect.mockReturnValueOnce(chain(tokens)).mockReturnValueOnce(chain(consents));
     await disconnectConnectedApp('u1', 'c1');
-    expect(mockBatch).toHaveBeenCalledOnce();
-    expect(mockBatch.mock.calls[0][0]).toHaveLength(3);
+    expect(mockInsert).toHaveBeenCalledOnce();
+    expect(mockDelete).toHaveBeenCalledTimes(2);
+    expect(mockBatch.mock.calls[1][0]).toHaveLength(4);
   });
 
   it('writes nothing for an app this person never connected', async () => {
     mockSelect.mockReturnValue(chain([]));
     await disconnectConnectedApp('u1', 'c1');
-    expect(mockBatch).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockDelete).not.toHaveBeenCalled();
   });
 });

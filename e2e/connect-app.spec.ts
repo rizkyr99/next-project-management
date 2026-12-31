@@ -224,12 +224,16 @@ test('disconnecting an app stops it right away, until it is allowed again', asyn
   await page.goto(account);
   await expect(card.getByText('No apps are connected.')).toBeVisible();
 
-  const connect = async () => {
-    const { url, verifier } = authorizeRequest(clientId);
+  const allow = async (extra?: Record<string, string>) => {
+    const { url, verifier } = authorizeRequest(clientId, extra);
     await page.goto(url);
     await page.getByRole('button', { name: 'Allow' }).click();
     await expect(page.getByRole('heading', { name: 'Back in the app' })).toBeVisible();
-    const res = await exchange(request, clientId, received.at(-1)!.searchParams.get('code')!, verifier);
+    return { code: received.at(-1)!.searchParams.get('code')!, verifier };
+  };
+  const connect = async (extra?: Record<string, string>) => {
+    const { code, verifier } = await allow(extra);
+    const res = await exchange(request, clientId, code, verifier);
     expect(res.ok(), await res.text()).toBe(true);
     return (await res.json()) as { access_token: string; refresh_token: string };
   };
@@ -273,10 +277,26 @@ test('disconnecting an app stops it right away, until it is allowed again', asyn
   await page.reload();
   await expect(card.getByText('No apps are connected.')).toBeVisible();
 
-  const again = await connect();
+  // Without offline_access an app can still renew, so it stays listed after its
+  // access token expires.
+  const again = await connect({ scope: 'openid' });
   expect(await callTide(again.access_token)).toBe(200);
+  await sql`update oauth_access_token set access_token_expires_at = now() - interval '1 minute' where client_id = ${clientId}`;
   await page.goto(account);
   await expect(card.getByText(name)).toHaveCount(1);
+
+  // Disconnected in another tab, then allowed again. Disconnect in this old tab
+  // still counts, though the app hasn't picked up its new token.
+  const oldTab = await page.context().newPage();
+  await oldTab.goto(account);
+  await oldTab.waitForLoadState('networkidle');
+  await sql`delete from oauth_access_token where client_id = ${clientId}`;
+  const { code, verifier } = await allow();
+  await oldTab.getByRole('button', { name: `Disconnect ${name}` }).click();
+  await oldTab.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(oldTab.getByText('No apps are connected.')).toBeVisible();
+  const picked = await (await exchange(request, clientId, code, verifier)).json();
+  expect(await callTide(picked.access_token)).toBe(401);
 });
 
 test('an app can’t register an address that would run as a script', async ({ request }) => {

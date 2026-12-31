@@ -1,8 +1,9 @@
 import 'server-only';
-import { and, desc, eq, gt, like, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, or, sql } from 'drizzle-orm';
 import { db } from '@/db/drizzle';
 import { oauthAccessToken, oauthApplication, oauthConsent } from '@/db/schema';
 import { describeReturnUrl, displayAppName, parseReturnUrl, type ReturnDestination } from '@/lib/oauth-consent';
+import { lockConsent } from './consent';
 
 export interface ConnectedApp {
   clientId: string;
@@ -39,10 +40,11 @@ export async function getConnectedApps(userId: string): Promise<ConnectedApp[]> 
     .having(
       and(
         sql`bool_and(coalesce(${oauthConsent.consentGiven}, true))`,
-        // Without offline_access an app never receives its refresh token.
+        // Whatever its scopes: Better Auth's /mcp/get-session gives an app its
+        // refresh token even without offline_access, and renewing works too.
         sql`bool_or(${or(
           gt(oauthAccessToken.accessTokenExpiresAt, now),
-          and(gt(oauthAccessToken.refreshTokenExpiresAt, now), like(oauthAccessToken.scopes, '%offline_access%')),
+          gt(oauthAccessToken.refreshTokenExpiresAt, now),
         )})`,
       ),
     )
@@ -67,14 +69,23 @@ export async function getConnectedApps(userId: string): Promise<ConnectedApp[]> 
  * person allows the app again.
  */
 export async function disconnectConnectedApp(userId: string, clientId: string): Promise<void> {
-  const [token] = await db
-    .select({ id: oauthAccessToken.id })
-    .from(oauthAccessToken)
-    .where(and(eq(oauthAccessToken.userId, userId), eq(oauthAccessToken.clientId, clientId)))
-    .limit(1);
-  if (!token) return;
+  const [tokens, consents] = await db.batch([
+    db
+      .select({ id: oauthAccessToken.id })
+      .from(oauthAccessToken)
+      .where(and(eq(oauthAccessToken.userId, userId), eq(oauthAccessToken.clientId, clientId)))
+      .limit(1),
+    // Allowed, but the app hasn't picked up its token yet.
+    db
+      .select({ id: oauthConsent.id })
+      .from(oauthConsent)
+      .where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)))
+      .limit(1),
+  ]);
+  if (tokens.length === 0 && consents.length === 0) return;
 
   await db.batch([
+    lockConsent(userId, clientId),
     db.delete(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId))),
     db.insert(oauthConsent).values({
       id: crypto.randomUUID(),
